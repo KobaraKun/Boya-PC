@@ -1,0 +1,211 @@
+// Receptor de «Boya Móvil» por Wi-Fi.
+// Protocolo v1: POST /boya/v1, cuerpo = base64( nonce[12] | cifrado | etiqueta[16] ) con AES-256-GCM.
+// La clave de 32 bytes se comparte una sola vez al emparejar (QR). Todo lo que no se descifra bien se rechaza.
+const http = require('http');
+const os = require('os');
+const crypto = require('crypto');
+const EventEmitter = require('events');
+
+const DEFAULT_PORT = 47625;
+const AAD_REQ = Buffer.from('boya-v1'), AAD_RES = Buffer.from('boya-v1-r');
+const MAX_BODY = 32 * 1024, SKEW_MS = 5 * 60 * 1000, MAX_IDS = 500;
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+
+const newKey = () => crypto.randomBytes(32).toString('base64url');
+function parseKey(s) {
+  if (typeof s !== 'string' || !KEY_RE.test(s)) return null;
+  const b = Buffer.from(s, 'base64url');
+  return b.length === 32 ? b : null;
+}
+function seal(key, obj, aad) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(aad);
+  const ct = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
+  return Buffer.concat([iv, ct, c.getAuthTag()]).toString('base64');
+}
+function open(key, b64, aad) {
+  if (!/^[A-Za-z0-9+/]+=*$/.test(b64)) throw new Error('base64');
+  const raw = Buffer.from(b64, 'base64');
+  if (raw.length < 12 + 16 + 2) throw new Error('corto');
+  const d = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+  d.setAAD(aad); d.setAuthTag(raw.subarray(raw.length - 16));
+  return JSON.parse(Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString('utf8'));
+}
+
+function isPrivateIp(ip) {
+  ip = String(ip || '').replace(/^::ffff:/i, '');
+  if (ip === '::1') return true;
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip);
+  if (!m) return /^f[cd][0-9a-f]{2}:/i.test(ip) || /^fe80:/i.test(ip);
+  const a = +m[1], b = +m[2];
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}
+
+// Direcciones IPv4 locales; las de casa (192.168…) primero.
+function lanHosts() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) {
+    if (i.family === 'IPv4' && !i.internal && isPrivateIp(i.address) && !i.address.startsWith('169.254.')) out.push(i.address);
+  }
+  const rank = a => (a.startsWith('192.168.') ? 0 : a.startsWith('10.') ? 1 : 2);
+  return [...new Set(out)].sort((x, y) => rank(x) - rank(y)).slice(0, 3);
+}
+
+function pairPayload({ key, port, name }) {
+  const hosts = lanHosts();
+  const q = new URLSearchParams({ v: '1', h: hosts.join(','), p: String(port), k: key, n: String(name || os.hostname()).slice(0, 30) });
+  return 'boya://link?' + q.toString().replace(/%2C/g, ',');
+}
+
+const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+// Igual, pero conserva saltos de línea y tabuladores (textos compartidos).
+const cleanMulti = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, n);
+const NID_RE = /^[\u0020-\u007e]{1,200}$/;
+
+const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS = 20;
+
+class LinkServer extends EventEmitter {
+  constructor() {
+    super();
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = '';
+    this.lastSeen = 0; this.count = 0; this.ids = new Set(); this.hits = new Map();
+    this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
+    this.cmds = []; this.waiting = null;
+  }
+  configure({ key, port } = {}) {
+    this.stop();
+    this.key = parseKey(key); this.port = Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_PORT;
+    this.error = '';
+    if (this.key) this._start();
+    this.emit('status', this.status());
+  }
+  stop() {
+    this._release([]);
+    this.cmds = [];
+    this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
+    if (this.server) { try { this.server.close(); this.server.closeAllConnections && this.server.closeAllConnections(); } catch {} }
+    this.server = null;
+  }
+  status() { return { listening: !!(this.server && this.server.listening), port: this.port, error: this.error, lastSeen: this.lastSeen, count: this.count, phone: this.phoneState() }; }
+
+  phoneOnline() { return !!this.waiting || (Date.now() - this.phone.lastPoll < ONLINE_MS && this.phone.lastPoll > 0); }
+  phoneState() { return { online: this.phoneOnline(), bat: this.phone.bat, chg: this.phone.chg, ring: this.phone.ring }; }
+
+  // Cola de órdenes PC → móvil. El móvil las recoge con su petición «poll» (que se queda esperando hasta 25 s).
+  // Devuelve false si el móvil no está conectado ahora o la orden no es válida.
+  send(cmd) {
+    const c = this._validCmd(cmd);
+    if (!c || !this.key || !this.phoneOnline()) return false;
+    const now = Date.now();
+    this.cmds = this.cmds.filter(x => now - x.t < CMD_TTL_MS);
+    if (this.cmds.length >= MAX_CMDS) return false;
+    this.cmds.push({ t: now, c });
+    if (this.waiting) this._release(this._take());
+    return true;
+  }
+  _validCmd(cmd) {
+    if (!cmd || typeof cmd !== 'object') return null;
+    if (cmd.c === 'ring') return { c: 'ring', on: !!cmd.on };
+    if (cmd.c === 'dismiss' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) return { c: 'dismiss', nid: cmd.nid };
+    if (cmd.c === 'reply' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) {
+      const text = cleanMulti(cmd.text, 500); return text ? { c: 'reply', nid: cmd.nid, text } : null;
+    }
+    if (cmd.c === 'text') { const text = cleanMulti(cmd.text, 4000); return text ? { c: 'text', text } : null; }
+    return null;
+  }
+  _take() { const out = this.cmds.splice(0, 10).map(x => x.c); return out; }
+  _release(cmds) {
+    const w = this.waiting; if (!w) return;
+    this.waiting = null; clearTimeout(w.timer);
+    try { this._reply(w.res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: Date.now(), cmds }, AAD_RES)); } catch {}
+  }
+  _setPhone(msg) {
+    const p = this.phone; let changed = false;
+    const bat = Number.isInteger(msg.bat) && msg.bat >= 0 && msg.bat <= 100 ? msg.bat : p.bat;
+    const chg = typeof msg.chg === 'boolean' ? msg.chg : p.chg;
+    const ring = typeof msg.ring === 'boolean' ? msg.ring : p.ring;
+    if (bat !== p.bat || chg !== p.chg || ring !== p.ring) changed = true;
+    p.bat = bat; p.chg = chg; p.ring = ring;
+    return changed;
+  }
+
+  _limited(ip, fail) {
+    const now = Date.now(), h = (this.hits.get(ip) || []).filter(t => now - t < 60000);
+    h.push(now); if (fail) h.push(now, now); // los fallos pesan el triple
+    this.hits.set(ip, h);
+    if (this.hits.size > 200) this.hits.clear();
+    return h.length > 120;
+  }
+
+  _start() {
+    const srv = http.createServer((req, res) => this._handle(req, res));
+    srv.headersTimeout = 5000; srv.requestTimeout = 10000; srv.keepAliveTimeout = 2000; srv.maxHeadersCount = 30;
+    srv.on('error', e => { this.error = e.code === 'EADDRINUSE' ? 'port' : 'listen'; this.server = null; this.emit('status', this.status()); });
+    srv.on('listening', () => { this.error = ''; this.emit('status', this.status()); });
+    this.server = srv;
+    srv.listen(this.port, '0.0.0.0');
+  }
+
+  _reply(res, code, body) {
+    res.writeHead(code, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store', Connection: 'close' });
+    res.end(body || '');
+  }
+
+  _handle(req, res) {
+    const ip = req.socket.remoteAddress || '';
+    if (!isPrivateIp(ip)) return this._reply(res, 403);
+    if (req.method !== 'POST' || req.url !== '/boya/v1') return this._reply(res, 404);
+    if (this._limited(ip, false)) return this._reply(res, 429);
+    const len = Number(req.headers['content-length']);
+    if (!Number.isFinite(len) || len > MAX_BODY) return this._reply(res, 413);
+    const chunks = []; let n = 0, dead = false;
+    req.on('data', d => { n += d.length; if (n > MAX_BODY) { dead = true; req.destroy(); } else chunks.push(d); });
+    req.on('error', () => {});
+    req.on('end', () => {
+      if (dead) return;
+      let msg;
+      try { msg = open(this.key, Buffer.concat(chunks).toString('ascii'), AAD_REQ); }
+      catch { this._limited(ip, true); return this._reply(res, 401); }
+      const now = Date.now();
+      if (!msg || msg.v !== 1 || typeof msg.t !== 'number' || Math.abs(now - msg.t) > SKEW_MS
+        || typeof msg.id !== 'string' || msg.id.length < 6 || msg.id.length > 64 || this.ids.has(msg.id)) { this._limited(ip, true); return this._reply(res, 400); }
+      this.ids.add(msg.id);
+      if (this.ids.size > MAX_IDS) this.ids.delete(this.ids.values().next().value);
+      this.lastSeen = now;
+      const wasOnline = this.phoneOnline();
+      const changed = this._setPhone(msg);
+      if (msg.type === 'notif') {
+        this.count++;
+        this.emit('notif', {
+          app: clean(msg.app, 40), pkg: /^[A-Za-z0-9_.]{1,100}$/.test(msg.pkg || '') ? msg.pkg : '',
+          title: clean(msg.title, 120), text: clean(msg.text, 400),
+          nid: typeof msg.nid === 'string' && NID_RE.test(msg.nid) ? msg.nid : '', reply: msg.reply === true
+        });
+      } else if (msg.type === 'gone') {
+        if (typeof msg.nid === 'string' && NID_RE.test(msg.nid)) this.emit('gone', { nid: msg.nid });
+      } else if (msg.type === 'share') {
+        const text = cleanMulti(msg.text, 4000);
+        if (text) this.emit('share', { text });
+      } else if (msg.type === 'poll') {
+        // Se responde ya si hay órdenes; si no, se deja la petición abierta hasta que haya una o pasen 25 s.
+        this.phone.lastPoll = now;
+        const now2 = Date.now();
+        this.cmds = this.cmds.filter(x => now2 - x.t < CMD_TTL_MS);
+        if (this.waiting) this._release([]);
+        if (this.cmds.length) {
+          this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, cmds: this._take() }, AAD_RES));
+        } else {
+          const w = { res, timer: setTimeout(() => this._release([]), POLL_MS) };
+          this.waiting = w;
+          res.on('close', () => { if (this.waiting === w) { clearTimeout(w.timer); this.waiting = null; } });
+        }
+        if (changed || !wasOnline) this.emit('status', this.status());
+        return;
+      } else if (msg.type !== 'ping') return this._reply(res, 400);
+      this.emit('status', this.status());
+      this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now }, AAD_RES));
+    });
+  }
+}
+
+module.exports = { LinkServer, newKey, parseKey, seal, open, pairPayload, lanHosts, isPrivateIp, DEFAULT_PORT, AAD_REQ, AAD_RES };

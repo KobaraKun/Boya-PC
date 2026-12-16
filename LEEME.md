@@ -1,0 +1,180 @@
+# Boya
+
+Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se llamaba Islet: al abrir Boya por primera vez copia tu configuración antigua, así que no pierdes ajustes ni favoritos.)
+
+- **Música**: lee lo que suena en Windows (Spotify, YouTube en el navegador, etc.), muestra portada, el color de la isla sigue a la portada, y letra sincronizada (LRCLIB).
+- **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
+- **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
+
+## 0.9.0 — Boya se actualiza sola
+- **Actualización automática**: Boya mira cada 6 horas la última release del repositorio de GitHub (por defecto `KobaraKun/Boya-PC`). Si hay una versión nueva, descarga `Boya-X.Y.Z.zip`, comprueba su huella SHA-256, lo descomprime aparte, revisa que esté completo y sin errores, **guarda una copia de lo que cambia** y se reinicia sola. Si algo falla, deja todo como estaba y avisa.
+- Se puede apagar en Ajustes → Actualizaciones («Instalar las actualizaciones solas»); también hay un botón «Instalar ahora».
+- Nunca toca `node_modules` ni `electron-path.txt`, ni los ajustes (están en otra carpeta). Solo instala versiones más nuevas que la tuya y solo descargas de GitHub por https.
+- Funciona con Boya abierta desde una carpeta con electron (como ahora). La versión instalada con el instalador de Windows no se actualiza así.
+- **Si Boya no abriera tras una actualización**: copia el contenido de `%APPDATA%\Boya\update\backup-<versión anterior>` sobre tu carpeta `boya`.
+- Seguridad: quien controle el repositorio puede mandar código a tu PC. Activa la verificación en dos pasos en tu cuenta de GitHub.
+- Antes de poder actualizarse sola hace falta instalar esta versión a mano una vez.
+
+## 0.8.0 — Boya Móvil conectado de verdad (necesita Boya Móvil 1.1.0 en el móvil)
+- **Batería del móvil** en la pestaña Móvil (con ⚡ si está cargando).
+- **Hacer sonar el móvil** / parar el sonido, desde la isla.
+- **Avisos recientes del móvil** con ✕ (descartar en el móvil) y ↩ (responder desde la isla, en apps que lo permiten como WhatsApp o Telegram).
+- **Enviar texto o enlace al móvil** desde la pestaña Móvil (llega copiado al portapapeles y como aviso).
+- **Texto del móvil al PC**: Compartir → «Boya (enviar al PC)» en el móvil; llega copiado al portapapeles del PC. Si es un enlace, aparece «Abrir» (solo abre direcciones http/https).
+- Con el móvil vinculado la pestaña Móvil muestra estas opciones; el bloque de ntfy queda detrás de «Mostrar ntfy».
+- Por dentro: el móvil mantiene una petición cifrada abierta (hasta 25 s) y el PC le contesta al momento cuando hay una orden. Solo se aceptan órdenes si el móvil está conectado; cada aviso lleva un identificador corto (no se manda la clave interna de Android).
+- Corrección de 0.7.2 incluida: los campos de texto de Ajustes se pueden pulsar.
+
+## 0.7.2
+- Arreglo: los campos de texto de Ajustes (repositorios de GitHub y palabras del filtro de avisos) no se dejaban pulsar, porque la isla no coge el foco del teclado por defecto. Ahora lo piden al hacer clic, igual que el campo del tema de ntfy.
+
+## 0.7.1
+- Los campos de repositorio de GitHub (Actualizaciones y Boya Móvil) aceptan también la dirección completa copiada del navegador (`https://github.com/usuario/nombre`) y la convierten en `usuario/nombre`. Antes, si no tenía ese formato, el campo se vaciaba sin avisar.
+- Si lo escrito no es válido, ahora sale un mensaje en vez de borrarlo.
+- Ajustes ya no se repinta mientras escribes en un campo (un aviso del móvil podía borrar lo escrito).
+
+## Cómo usarla
+1. Cierra Islet si la tenías abierta (icono de la bandeja → Salir).
+2. Instala [Node.js](https://nodejs.org) (versión LTS).
+3. Doble clic en `iniciar.bat` (la primera vez instala Electron), o en `Boya.vbs` para abrirla sin ventana negra.
+4. Opcional, **crear el .exe**: doble clic en `compilar.bat`. Deja un instalador en la carpeta `dist`. Hace falta internet la primera vez (descarga herramientas). Si falla por la descarga, prueba `npm run dist:portable` y mándame el error.
+   - Con el .exe instalado ya no necesitas Node ni la carpeta. Desactiva «Iniciar con Windows» en la versión de carpeta para que no arranquen las dos. Windows puede mostrar un aviso de SmartScreen porque el .exe no está firmado.
+
+## Notas
+- La letra necesita internet y que la canción exista en lrclib.net.
+- Funciona con cualquier app que se integre con los controles multimedia de Windows.
+- Todo lo de Windows lo hace `ps/bridge.ps1` (PowerShell, sin dependencias nativas).
+
+## Novedades
+- **Salida de audio**: en la pestaña Sonido puedes elegir altavoces, auriculares, etc.
+- **Avisos en la isla**: al cambiar de canción y al cambiar de salida de audio. Se pueden desactivar en el menú de la bandeja.
+- **Avisos desde tus scripts**: `notificar.bat "Titulo" "Texto"` (por ejemplo desde un hook de Claude Code o al terminar una descarga). La isla escucha solo en 127.0.0.1:47821 y exige la cabecera `X-Boya: 1` (la antigua `X-Boya: 1` sigue valiendo).
+- Menú de la bandeja: Tamaño, Posición, Avisar al cambiar de canción, Iniciar con Windows.
+
+## Avisos programables
+- Duración por defecto: menú de la bandeja → *Duración de los avisos* (2 s, 3,5 s, 6 s, 10 s o hasta hacer clic).
+- Por aviso: `notificar.bat "Título" "Texto" -Ms 8000 -Icono "✅"`. Con `-Ms 0` el aviso se queda fijo hasta que haces clic en la isla.
+- API local: `POST http://127.0.0.1:47821/notify` con cabecera `X-Boya: 1` (la antigua `X-Boya: 1` sigue valiendo) y JSON `{"title","text","icon","ms"}` (`ms` entre 1000 y 60000, o 0 para fijo).
+
+## Brillo
+- Pestaña *Brillo*: deslizador, atajos 25/50/75/100 %, y la barra grande de la isla sale también cuando cambias el brillo con las teclas Fn.
+- Funciona con pantallas internas de portátil (y algunos todo-en-uno) mediante WMI. Con un monitor externo no aparece, porque Windows no lo permite por esa vía.
+
+## Pestañas
+La isla desplegada tiene una pestaña por cosa, solo con iconos (el nombre sale al pasar el ratón): Música, Sonido, Brillo (solo si tu pantalla lo permite), Salida de audio, Volumen por app, Lanzador, Móvil, Equipo y Ajustes. Puedes ocultar las que no uses en Ajustes.
+
+## Volumen por aplicación (pestaña Apps)
+Un deslizador y un botón de silencio por cada aplicación que usa audio (Chrome, Spotify, Discord…), como el mezclador de Windows pero dentro de la isla. Solo consulta a Windows mientras la pestaña está abierta.
+
+## Lanzador (pestaña Lanzador)
+- Favoritos: **+** añade una app o archivo y **📁** una carpeta. Clic derecho en un favorito lo quita.
+- Buscador: escribe para buscar entre las aplicaciones del menú Inicio. Enter abre la primera; ↑ ↓ para elegir.
+- Al abrir la pestaña, la isla se vuelve "enfocable" para poder escribir, y deja de serlo al salir.
+- Limitación: las apps de la Microsoft Store que no tienen acceso directo en el menú Inicio no aparecen en la búsqueda, pero puedes añadirlas como favoritos si tienes su acceso directo.
+
+## Temas y personalización (pestaña Ajustes o menú de la bandeja)
+- **Tema**: Oscuro, Translúcido, Claro o **Contraste** (blanco sobre negro con borde marcado).
+- **Tema automático**: *Según la hora* (claro de 7 a 19 h, oscuro el resto) o *Como Windows* (sigue el modo claro/oscuro de Windows en vivo).
+- **Opacidad del fondo**: deslizador para el tema Translúcido.
+- **Color de acento**: según la portada (por defecto), fijo (violeta, azul, verde, rosa, naranja, rojo) o **Color propio** con deslizador de tono.
+- **Bordes**: Redondeados o Cuadrados. **Tamaño** (85–140 %, también sirve para agrandar el texto) y **Posición**.
+- **Animaciones**: Normales, Rápidas o Ninguna.
+- **Pestañas visibles**: oculta las que no uses (Música y Ajustes siempre se ven).
+
+## Avisos del móvil (pestaña Móvil)
+Los avisos de tu móvil salen en la isla, y si el aviso es de WhatsApp, al tocarlo se abre WhatsApp (Web por defecto; puedes cambiarlo a la app con el botón *WhatsApp: Web/App*). Desde la isla **no se puede contestar** a tus contactos: se contesta en WhatsApp.
+
+### Cómo funciona
+El móvil manda cada notificación a un "tema" privado de [ntfy](https://ntfy.sh) y Boya escucha ese tema. Boya crea un tema aleatorio la primera vez; lo ves y lo copias en la pestaña **Móvil**.
+
+### Configuración en el Samsung (una vez)
+1. Instala **ntfy** desde Google Play o F-Droid, pulsa **+** y suscríbete al tema que muestra Boya (el mismo texto).
+2. Instala **MacroDroid** (la versión gratuita permite 5 macros).
+3. En MacroDroid crea una macro:
+   - **Disparador:** *Notificación recibida* → elige solo **WhatsApp** (y las apps que quieras).
+   - **Acción:** *Petición HTTP* (Conectividad) → método **POST**, URL `https://ntfy.sh/TU_TEMA`.
+   - **Cabeceras:** `Title: WhatsApp` y `Tags: whatsapp`. Escríbelas fijas, sin acentos, para evitar problemas de codificación.
+   - **Cuerpo:** con el botón de texto mágico (el icono `{..}`), inserta el título y el texto de la notificación, por ejemplo *título: texto*. Los nombres exactos de las variables los ofrece MacroDroid al pulsar ese botón.
+4. Concede a MacroDroid el permiso de *Acceso a notificaciones* y, en Ajustes de Samsung → Batería, ponlo en *Apps sin restricciones* para que no se duerma.
+5. En Boya, pulsa **Enviar prueba**: debe salir un aviso de WhatsApp en la isla.
+
+### Otras apps (llamadas, correo, Telegram, SMS…)
+Duplica la macro de MacroDroid y cambia el disparador (la app o *Llamada perdida*) y la cabecera `Tags`. La isla elige el icono según el título o la etiqueta:
+- Telegram: `Title: Telegram`, `Tags: telegram` → ✈️
+- Llamada perdida: `Title: Llamada perdida`, `Tags: call` → 📞
+- Gmail / correo: `Title: Gmail`, `Tags: mail` → ✉️
+- SMS: `Title: SMS`, `Tags: sms` → 💬
+- Instagram: `Title: Instagram`, `Tags: instagram` → 📷
+Cualquier otra app sale con 📱. Solo WhatsApp abre algo al tocarlo.
+
+### Privacidad
+- Todo lo que reenvíes pasa por el servidor de ntfy.sh (conexión cifrada). Cualquiera que conozca tu tema puede leerlo, por eso es largo y aleatorio: no lo compartas.
+- No reenvíes notificaciones de bancos, códigos de verificación ni apps sensibles.
+- Para más control puedes usar tu propio servidor ntfy: el campo `server` se guarda en la configuración de Boya (`config.json`) y debe empezar por `https://`.
+- Por seguridad, Boya **no** abre enlaces que lleguen desde el móvil. Solo los avisos de WhatsApp abren WhatsApp al tocarlos.
+
+## Ajustes (pestaña Ajustes)
+Todo lo que antes estaba solo en el menú de la bandeja, en un panel dentro de la isla (el menú sigue existiendo y ambos se mantienen sincronizados). Los cambios se guardan al momento.
+- **Aspecto**: tema, color, bordes, tamaño y posición.
+- **Avisos y sistema**: duración de los avisos, avisar al cambiar de canción, avisar de batería baja e iniciar con Windows.
+- **Mostrar letra de canciones**: si lo desactivas (también en el menú de la bandeja), la isla no muestra ni descarga letras y deja una versión más compacta, con portada.
+- **Aspecto (más)**: distancia al borde de arriba y pantalla donde aparece (si tienes varias).
+- **Comportamiento**: abrir la isla al hacer clic o al pasar el ratón, rueda del ratón para el volumen y ocultar la isla cuando no suena nada.
+- **Isla compacta (más)**: ancho, qué texto se ve mientras suena, hora de 24 o 12 h y segundos.
+- **Isla compacta**: *Encoger al sacar el ratón* (Nunca, 1, 2, 5 o 10 s; con «Nunca» se cierra con el atajo o desde la bandeja), *Batería* (No, solo en pausa o siempre; solo si el portátil no está enchufado), y interruptores para el reloj, la portada, el ecualizador y las barras de volumen y brillo.
+- **Avisos**: se pueden apagar por separado el cambio de canción, el cambio de salida de audio, la batería baja y los avisos del móvil.
+- **Atajos de teclado**: pulsa el botón del atajo y escribe la combinación nueva. *Retroceso* lo quita y *Esc* cancela. Hace falta Ctrl, Alt, Mayús o Win junto a la tecla. Si otro programa ya usa esa combinación, Boya te lo dice y deja la anterior. Atajos disponibles: mostrar/ocultar la isla, abrir el lanzador y silenciar/activar el sonido (este último viene sin atajo).
+- **Copia de seguridad**: *Exportar ajustes…* guarda un archivo `.json` y *Importar ajustes…* lo carga en otro PC. Incluye ajustes, favoritos del lanzador y el servidor y tema de ntfy. **No** incluye el token de ntfy. Al importar, los favoritos se suman a los que ya tienes y se saltan los que no existen en ese PC. El archivo contiene tu tema privado del móvil: no lo compartas.
+- **Música y volumen**: estado del motor que lee Windows, botón *Reiniciar* y *Copiar diagnóstico* (copia un resumen para pegarlo si algo falla).
+
+## Si algo falla
+Boya vigila su motor de música y volumen (PowerShell). Si se cae, lo reinicia solo. Tras 3 fallos seguidos deja de insistir y la isla muestra un aviso **"música y volumen sin respuesta"**: tócalo para reiniciarlo. También puedes reiniciarlo desde Ajustes o desde el menú de la bandeja. Cuando vuelve a funcionar, la isla te lo dice.
+
+## Equipo (pestaña Equipo)
+Procesador, memoria, batería (solo si tu PC tiene) e internet, más el tiempo encendido. Solo mide mientras la pestaña está abierta, así que no gasta nada el resto del tiempo. En portátiles, la isla avisa cuando la batería baja del 20 % y del 10 % (se puede desactivar en Ajustes).
+
+## Novedades de la 0.4
+- **Portada** (Ajustes → Aspecto): pequeña, normal, grande, redonda o sin portada.
+- **Orden de las pestañas** (Ajustes): sube/baja cada pestaña con ▲▼; el orden se conserva al reiniciar.
+- **Apps**: pasa el ratón por una fila y pulsa ✕ para ocultarla (por ejemplo «Sonidos del sistema» o el Explorador); se vuelven a mostrar desde Ajustes. También: «Mostrar solo las que suenan» e iconos reales de cada programa.
+- **Idioma**: español o inglés (Ajustes → Idioma).
+- **Actualizaciones**: Ajustes → Actualizaciones. Escribe tu repositorio de GitHub (`usuario/boya`), crea ahí una *Release* con una etiqueta tipo `v0.5.0` y Boya te avisará cuando haya una versión mayor que la instalada. Solo consulta la web de GitHub; no descarga ni ejecuta nada: el botón «Abrir descarga» abre la página de la release en el navegador. Se puede desactivar.
+
+## Novedades de la 0.7.0
+- **Filtro de avisos del móvil** (Ajustes → Filtro de avisos del móvil), válido para Boya Móvil y para MacroDroid/ntfy:
+  - **Pausar** los avisos 1 hora o hasta mañana a las 8:00, y reanudar cuando quieras.
+  - **Por app**: Boya recuerda las apps que han mandado avisos y te deja elegir cuáles mostrar. Con MacroDroid/ntfy solo funciona si el título del aviso es el nombre de la app.
+  - **Por palabras**: los avisos que contengan alguna de tus palabras (separadas por comas) no salen.
+
+## Novedades de la 0.6.0
+- **Pestaña Conexiones** con botones de **Wi-Fi** y **Bluetooth**: púlsalos para encender o apagar (el Wi-Fi muestra el nombre de la red). Cada botón tiene una ✕ al pasar el ratón para ocultarlo, y en Ajustes → Conexiones lo vuelves a mostrar cuando quieras. Si no quieres la pestaña, ocúltala en «Pestañas visibles».
+- **Avisos al conectar o desconectar dispositivos** (teclado, ratón, mando, cámara, discos USB, móviles por cable, impresoras, auriculares Bluetooth). Se desactiva en Ajustes → Conexiones. Los auriculares como salida de audio siguen avisando con el aviso de cambio de salida.
+- **Brillo en los bordes** de la isla (Ajustes → Conexiones), desactivado por defecto.
+- Las pestañas nuevas se colocan detrás de su vecina habitual, no al final.
+- Arreglo: ocultar un botón desde su ✕ sin haber abierto Ajustes antes no guardaba el cambio.
+- Nota: encender/apagar Wi-Fi y Bluetooth y detectar dispositivos usa funciones de Windows que no se pudieron probar en el entorno de desarrollo. Si algo no responde, dímelo con el diagnóstico (Ajustes → Equipo → Copiar diagnóstico).
+
+## Novedades de la 0.5.3
+- Arreglo: la isla se quedaba detrás de una ventana maximizada (por ejemplo Chrome). Ahora se reafirma «siempre encima» cada pocos segundos. Si ves vídeo a pantalla completa exclusiva (algunos juegos), Windows puede seguir tapándola.
+- Se quita el repaso cada minuto de la barra de tareas (podía interferir); queda solo al arrancar.
+
+## Novedades de la 0.5.2
+- El zip ya no trae una carpeta `islet` dentro: al abrirlo ves directamente los archivos de Boya.
+
+## Novedades de la 0.5.1
+- Arreglo: al encender el PC podía aparecer un botón de Boya en la barra de tareas; ahora se oculta de nuevo solo.
+
+## Novedades de la 0.5: Boya Móvil
+- **Vincular el móvil** (pestaña Móvil → Vincular…, o Ajustes → Boya Móvil): sale un QR, lo escaneas con la app **Boya Móvil** y los avisos del teléfono llegan a la isla por tu Wi-Fi, cifrados y sin pasar por internet. Sustituye a MacroDroid/ntfy (ntfy sigue funcionando si lo prefieres).
+- **QR de descarga**: escribe en Ajustes el repositorio de GitHub de Boya Móvil y el QR baja el APK de la última release (`BoyaMovil.apk`).
+- Boya escucha en el puerto 47625 solo mientras haya un móvil vinculado, y solo acepta conexiones de tu red local. «Desvincular» cambia la clave y cierra el puerto.
+- Windows puede preguntar por el cortafuegos la primera vez: acepta en «Redes privadas».
+- La app de Android está en la carpeta/zip `BoyaMovil` (con su propio LEEME).
+
+## Seguridad
+- La API local de avisos solo acepta peticiones de este PC: comprueba que el destino sea `127.0.0.1`/`localhost`, rechaza las que vienen de una página web (cabecera `Origin`) y exige la cabecera `X-Boya`.
+- Ninguna orden del móvil abre enlaces ni programas.
+- La ventana de la isla no puede abrir otras ventanas ni navegar a otras páginas, no tiene permisos (cámara, micrófono, ubicación…) y va en modo aislado (*sandbox*).
+- Solo la propia ventana de Boya puede enviar órdenes internas, y las órdenes hacia PowerShell se limpian y se limitan a una lista fija.
+- Importar ajustes solo suma favoritos que existan en tu PC y nunca trae el token de ntfy.
+- Sigue siendo cosa tuya: no compartir tu tema de ntfy y mantener Electron actualizado.

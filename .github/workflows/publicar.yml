@@ -1,0 +1,38 @@
+name: Publicar Boya
+
+# Cada vez que se sube una versión nueva (package.json con otro número), crea la release con el zip
+# y su huella SHA-256. Boya, en el PC, la descarga e instala sola.
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Empaquetar
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          zip -qr "Boya-$VER.zip" . -x ".git/*" ".github/*" "node_modules/*" "dist/*" "electron-path.txt" "*.log" "Boya-*.zip" "Boya-*.zip.sha256"
+          sha256sum "Boya-$VER.zip" | cut -d' ' -f1 > "Boya-$VER.zip.sha256"
+          unzip -l "Boya-$VER.zip" | tail -n 1
+          cat "Boya-$VER.zip.sha256"
+
+      - name: Publicar la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$VER"
+          NOTES=$(awk '/^## /{n++} n==1' LEEME.md | head -n 40)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "Boya-$VER.zip" "Boya-$VER.zip.sha256" --clobber
+          else
+            gh release create "$TAG" "Boya-$VER.zip" "Boya-$VER.zip.sha256" --title "Boya $VER" --notes "$NOTES" --target "$GITHUB_SHA" --latest
+          fi

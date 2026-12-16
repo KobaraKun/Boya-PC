@@ -1,0 +1,59 @@
+{
+  "name": "boya",
+  "productName": "Boya",
+  "version": "0.9.0",
+  "description": "Boya: isla flotante para Windows con música, volumen, avisos del móvil y más",
+  "author": "Boya",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.boya.app",
+    "productName": "Boya",
+    "copyright": "Boya",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "asarUnpack": [
+      "ps/**"
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "media.js",
+      "lyrics.js",
+      "launcher.js",
+      "ntfy.js",
+      "updater.js",
+      "link.js",
+      "ps/**",
+      "renderer/**",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Boya",
+      "artifactName": "Boya-instalador-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Boya-portable-${version}.${ext}"
+    }
+  }
+}

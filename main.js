@@ -1,0 +1,831 @@
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Tray, Menu, nativeImage, dialog, clipboard, powerMonitor, session } = require('electron');
+const { pathToFileURL } = require('url');
+const os = require('os');
+const { execFile } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const { MediaBridge } = require('./media');
+const { getLyrics } = require('./lyrics');
+const launcher = require('./launcher');
+const { NtfyClient, publish, isValidTopic } = require('./ntfy');
+const { checkUpdate, isValidRepo, normRepo, fetchBuf, installUpdate, MAX_ZIP } = require('./updater');
+const DEFAULT_UPDATE_REPO = 'KobaraKun/Boya-PC';
+const { LinkServer, newKey, parseKey, pairPayload, lanHosts, DEFAULT_PORT: LINK_PORT } = require('./link');
+const crypto = require('crypto');
+
+let lastMedia = null; // última lectura de música (para el diagnóstico)
+const W = 760;
+const H = 430;
+let win = null;
+let tray = null;
+const bridge = new MediaBridge();
+const ntfy = new NtfyClient();
+let lastBridge = { state: 'starting', fails: 0, detail: '' };
+let rebuildMenu = () => {};
+const INDEX_URL = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
+
+// Seguridad: solo la ventana de la propia isla puede enviar órdenes al proceso principal.
+const trusted = e => {
+  try { return !!win && !win.isDestroyed() && e.sender === win.webContents && String((e.senderFrame && e.senderFrame.url) || '').startsWith(INDEX_URL); }
+  catch { return false; }
+};
+const ipcOn = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (trusted(e)) fn(e, ...a); });
+const ipcHandle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error('No autorizado'); return fn(e, ...a); });
+let uiCrashes = 0;
+
+process.on('uncaughtException', e => { console.error('Error:', e); });
+if (!app.requestSingleInstanceLock()) { console.error('Boya ya esta abierta (mira la bandeja del sistema).'); app.exit(0); }
+
+// Boya viene de "Islet": si no hay configuración nueva, se copia la antigua (la original no se toca).
+function migrateOldConfig() {
+  try {
+    const dest = path.join(app.getPath('userData'), 'config.json');
+    if (fs.existsSync(dest)) return;
+    for (const n of ['islet', 'Islet']) {
+      const src = path.join(app.getPath('appData'), n, 'config.json');
+      if (src !== dest && fs.existsSync(src)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest); return; }
+    }
+  } catch (e) { console.error('No se pudo migrar la configuración antigua:', e.message); }
+}
+migrateOldConfig();
+
+function place() {
+  const c = readCfg();
+  const scale = c.scale || 1, pos = c.pos || 'center';
+  const w = Math.round(W * scale), h = Math.round(H * scale);
+  const primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter(d => d.id !== primary.id);
+  const dsp = c.display >= 1 && others[c.display - 1] ? others[c.display - 1] : primary; // 0 = principal
+  const { x, y, width } = dsp.bounds;
+  const top = Number.isInteger(c.topOffset) && c.topOffset >= 0 && c.topOffset <= 120 ? c.topOffset : 6;
+  const half = (600 * scale) / 2; // la isla expandida mide 600 px
+  let cx = x + width / 2;
+  if (pos === 'left') cx = x + 24 + half;
+  if (pos === 'right') cx = x + width - 24 - half;
+  win.setBounds({ x: Math.round(cx - w / 2), y: y + top, width: w, height: h });
+  win.webContents.setZoomFactor(scale);
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: W, height: H,
+    frame: false, transparent: true, resizable: false, movable: false,
+    skipTaskbar: true, alwaysOnTop: true, hasShadow: false,
+    ...(fs.existsSync(path.join(__dirname, 'build', 'icon.png')) ? { icon: path.join(__dirname, 'build', 'icon.png') } : {}),
+    focusable: false, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false }
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  // La isla nunca abre ventanas ni navega a otras páginas.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => { if (!String(url).startsWith(INDEX_URL)) e.preventDefault(); });
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  place();
+  // Si el explorador de Windows arranca más tarde que Boya (al encender el PC), la barra de tareas puede
+  // añadir un botón a la ventana: se vuelve a pedir que la oculte varias veces y cada minuto.
+  const hideFromTaskbar = () => { try { if (win && !win.isDestroyed()) win.setSkipTaskbar(true); } catch {} };
+  [2000, 8000, 20000, 45000].forEach(ms => setTimeout(hideFromTaskbar, ms));
+  // Mantener la isla por encima de todo (Chrome maximizado, etc.): Windows puede quitar el estado «siempre encima»
+  // si otra ventana lo cambia, así que se reafirma con frecuencia y sin robar el foco.
+  const raise = full => {
+    try {
+      if (!win || win.isDestroyed() || !win.isVisible()) return;
+      if (full) { win.setAlwaysOnTop(false); win.setAlwaysOnTop(true, 'screen-saver'); }
+      win.moveTop();
+    } catch {}
+  };
+  setInterval(() => raise(false), 1500).unref();
+  setInterval(() => raise(true), 15000).unref();
+  win.on('blur', () => raise(true));
+  win.webContents.once('did-finish-load', () => { place(); sendConfig(); win.showInactive(); hideFromTaskbar(); if (lastBridge.state === 'failed') send('bridge-status', lastBridge); });
+  win.webContents.on('did-fail-load', (_e, code, desc) => console.error('Fallo al cargar la interfaz:', code, desc));
+  win.webContents.on('render-process-gone', (_e, d) => {
+    console.error('Proceso de interfaz caido:', d.reason);
+    if (++uiCrashes <= 3 && win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 1000);
+  });
+  win.webContents.on('did-finish-load', () => { setTimeout(() => { uiCrashes = 0; }, 60000); });
+  screen.on('display-metrics-changed', () => win && place());
+}
+
+// ---- ajustes ----
+const ACCENTS_OK = ['auto', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom'];
+const THEMES_OK = ['dark', 'translucent', 'light', 'contrast', 'auto-time', 'auto-system'];
+const ANIMS_OK = ['normal', 'fast', 'off'];
+const HIDEABLE_TABS = ['sound', 'bright', 'output', 'conn', 'apps', 'launcher', 'phone', 'system']; // Música y Ajustes siempre visibles
+const TAB_IDS = ['music', 'sound', 'bright', 'output', 'conn', 'apps', 'launcher', 'phone', 'system', 'settings'];
+const COVERS_OK = ['small', 'normal', 'large', 'round', 'off'];
+// Una pestaña que falta (por ejemplo una nueva) se coloca justo detrás de la que la precede en el orden original.
+const normOrder = a => {
+  const l = Array.isArray(a) ? [...new Set(a.filter(t => TAB_IDS.includes(t)))] : [];
+  TAB_IDS.forEach((id, k) => {
+    if (l.includes(id)) return;
+    let at = -1;
+    for (let j = k - 1; j >= 0 && at < 0; j--) at = l.indexOf(TAB_IDS[j]);
+    if (at < 0) l.push(id); else l.splice(at + 1, 0, id);
+  });
+  return l;
+};
+// Lista de textos: sin repetidos (sin distinguir mayúsculas), sin caracteres de control, con tope de cantidad y de longitud.
+function cleanList(a, max, len) {
+  if (!Array.isArray(a)) return [];
+  const out = [], seen = new Set();
+  for (const x of a) {
+    if (typeof x !== 'string') continue;
+    const t = x.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, len);
+    if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); }
+    if (out.length >= max) break;
+  }
+  return out;
+}
+const cleanApps = a => (Array.isArray(a) ? [...new Set(a.filter(n => typeof n === 'string' && n.length > 0 && n.length <= 80))].slice(0, 60) : []);
+const DEFAULT_KEYS = { toggle: 'Control+Alt+T', launcher: 'Control+Alt+L', mute: '' };
+const ACCEL = /^((Control|Alt|Shift|Super)\+){1,3}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Up|Down|Left|Right|Return|Tab|Home|End|PageUp|PageDown|Insert)$/;
+
+function settings() {
+  const c = readCfg();
+  return {
+    autostart: !!c.autostart,
+    scale: c.scale || 1,
+    pos: c.pos || 'center',
+    theme: THEMES_OK.includes(c.theme) ? c.theme : 'dark',
+    accent: ACCENTS_OK.includes(c.accent) ? c.accent : 'auto',
+    hue: Number.isInteger(c.hue) && c.hue >= 0 && c.hue < 360 ? c.hue : 210,
+    glass: typeof c.glass === 'number' && c.glass >= 0.3 && c.glass <= 0.95 ? c.glass : 0.64,
+    anim: ANIMS_OK.includes(c.anim) ? c.anim : 'normal',
+    coverStyle: COVERS_OK.includes(c.coverStyle) ? c.coverStyle : 'normal',
+    tabOrder: normOrder(c.tabOrder),
+    appsHidden: cleanApps(c.appsHidden),
+    appsOnlyActive: c.appsOnlyActive === true,
+    appsIcons: c.appsIcons !== false,
+    phoneBlockedApps: cleanList(c.phoneBlockedApps, 60, 60),
+    phoneBlockWords: cleanList(c.phoneBlockWords, 30, 40),
+    phoneSeen: cleanList(c.phoneSeen, 40, 60),
+    phonePauseUntil: Number.isFinite(c.phonePauseUntil) && c.phonePauseUntil > Date.now() ? c.phonePauseUntil : 0,
+    showWifi: c.showWifi !== false,
+    showBt: c.showBt !== false,
+    toastDevices: c.toastDevices !== false,
+    edgeShine: c.edgeShine === true,
+    updateCheck: c.updateCheck !== false,
+    updateAuto: c.updateAuto !== false,
+    updateRepo: c.updateRepo === undefined ? DEFAULT_UPDATE_REPO : (isValidRepo(normRepo(c.updateRepo)) ? normRepo(c.updateRepo) : ''),
+    mobileRepo: isValidRepo(normRepo(c.mobileRepo)) ? normRepo(c.mobileRepo) : '',
+    lang: ['es', 'en'].includes(c.lang) ? c.lang : 'es',
+    hiddenTabs: Array.isArray(c.hiddenTabs) ? [...new Set(c.hiddenTabs.filter(t => HIDEABLE_TABS.includes(t)))] : [],
+    shape: c.shape || 'round',
+    toastSong: c.toastSong !== false,
+    lyrics: c.lyrics !== false,
+    collapseMs: Number.isInteger(c.collapseMs) && c.collapseMs >= 0 && c.collapseMs <= 60000 ? c.collapseMs : 2000,
+    compactBattery: ['off', 'idle', 'always'].includes(c.compactBattery) ? c.compactBattery : 'off',
+    compactClock: c.compactClock !== false,
+    expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
+    pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
+    wheelVolume: c.wheelVolume === true,
+    hideIdle: c.hideIdle === true,
+    compactInfo: ['both', 'title', 'artist'].includes(c.compactInfo) ? c.compactInfo : 'both',
+    compactWidth: ['narrow', 'normal', 'wide'].includes(c.compactWidth) ? c.compactWidth : 'normal',
+    clockFmt: c.clockFmt === '12' ? '12' : '24',
+    clockSec: c.clockSec === true,
+    topOffset: Number.isInteger(c.topOffset) && c.topOffset >= 0 && c.topOffset <= 120 ? c.topOffset : 6,
+    display: Number.isInteger(c.display) && c.display >= 0 && c.display <= 9 ? c.display : 0,
+    displays: screen.getAllDisplays().length,
+    compactCover: c.compactCover !== false,
+    compactEq: c.compactEq !== false,
+    showVolume: c.showVolume !== false,
+    showBright: c.showBright !== false,
+    toastAudio: c.toastAudio !== false,
+    toastPhone: c.toastPhone !== false,
+    toastMs: c.toastMs === undefined ? 3500 : c.toastMs,
+    lowBattery: c.lowBattery !== false,
+    keys: { ...DEFAULT_KEYS, ...(c.keys || {}) }
+  };
+}
+
+// Deja pasar solo valores conocidos y del tipo correcto
+function cleanPatch(p) {
+  const o = {};
+  if (!p || typeof p !== 'object') return o;
+  if (typeof p.autostart === 'boolean') o.autostart = p.autostart;
+  if ([0.85, 1, 1.2, 1.4].includes(p.scale)) o.scale = p.scale;
+  if (['center', 'left', 'right'].includes(p.pos)) o.pos = p.pos;
+  if (THEMES_OK.includes(p.theme)) o.theme = p.theme;
+  if (ACCENTS_OK.includes(p.accent)) o.accent = p.accent;
+  if (Number.isInteger(p.hue) && p.hue >= 0 && p.hue < 360) o.hue = p.hue;
+  if (typeof p.glass === 'number' && p.glass >= 0.3 && p.glass <= 0.95) o.glass = Math.round(p.glass * 100) / 100;
+  if (ANIMS_OK.includes(p.anim)) o.anim = p.anim;
+  if (COVERS_OK.includes(p.coverStyle)) o.coverStyle = p.coverStyle;
+  if (Array.isArray(p.tabOrder)) o.tabOrder = normOrder(p.tabOrder);
+  if (Array.isArray(p.appsHidden)) o.appsHidden = cleanApps(p.appsHidden);
+  if (typeof p.appsOnlyActive === 'boolean') o.appsOnlyActive = p.appsOnlyActive;
+  if (typeof p.appsIcons === 'boolean') o.appsIcons = p.appsIcons;
+  if (Array.isArray(p.phoneBlockedApps)) o.phoneBlockedApps = cleanList(p.phoneBlockedApps, 60, 60);
+  if (Array.isArray(p.phoneBlockWords)) o.phoneBlockWords = cleanList(p.phoneBlockWords, 30, 40);
+  if (Array.isArray(p.phoneSeen) && p.phoneSeen.length === 0) o.phoneSeen = [];
+  if (typeof p.phonePauseUntil === 'number' && Number.isFinite(p.phonePauseUntil)) o.phonePauseUntil = p.phonePauseUntil <= Date.now() ? 0 : Math.min(p.phonePauseUntil, Date.now() + 7 * 24 * 3600 * 1000);
+  for (const k of ['showWifi', 'showBt', 'toastDevices', 'edgeShine']) if (typeof p[k] === 'boolean') o[k] = p[k];
+  if (typeof p.updateCheck === 'boolean') o.updateCheck = p.updateCheck;
+  if (typeof p.updateAuto === 'boolean') o.updateAuto = p.updateAuto;
+  if (typeof p.updateRepo === 'string') o.updateRepo = isValidRepo(normRepo(p.updateRepo)) ? normRepo(p.updateRepo) : '';
+  if (typeof p.mobileRepo === 'string') o.mobileRepo = isValidRepo(normRepo(p.mobileRepo)) ? normRepo(p.mobileRepo) : '';
+  if (['es', 'en'].includes(p.lang)) o.lang = p.lang;
+  if (Array.isArray(p.hiddenTabs)) o.hiddenTabs = [...new Set(p.hiddenTabs.filter(t => HIDEABLE_TABS.includes(t)))];
+  if (['round', 'square'].includes(p.shape)) o.shape = p.shape;
+  if (typeof p.toastSong === 'boolean') o.toastSong = p.toastSong;
+  if (typeof p.lyrics === 'boolean') o.lyrics = p.lyrics;
+  if (Number.isInteger(p.collapseMs) && p.collapseMs >= 0 && p.collapseMs <= 60000) o.collapseMs = p.collapseMs;
+  if (['off', 'idle', 'always'].includes(p.compactBattery)) o.compactBattery = p.compactBattery;
+  if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
+  if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
+  if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
+  if (['narrow', 'normal', 'wide'].includes(p.compactWidth)) o.compactWidth = p.compactWidth;
+  if (['24', '12'].includes(p.clockFmt)) o.clockFmt = p.clockFmt;
+  if (Number.isInteger(p.topOffset) && p.topOffset >= 0 && p.topOffset <= 120) o.topOffset = p.topOffset;
+  if (Number.isInteger(p.display) && p.display >= 0 && p.display <= 9) o.display = p.display;
+  for (const k of ['wheelVolume', 'hideIdle', 'clockSec', 'compactClock', 'compactCover', 'compactEq', 'showVolume', 'showBright', 'toastAudio', 'toastPhone']) {
+    if (typeof p[k] === 'boolean') o[k] = p[k];
+  }
+  if (typeof p.lowBattery === 'boolean') o.lowBattery = p.lowBattery;
+  if (typeof p.toastMs === 'number' && Number.isFinite(p.toastMs) && p.toastMs >= 0 && p.toastMs <= 60000) o.toastMs = p.toastMs;
+  if (p.keys && typeof p.keys === 'object') {
+    const k = {};
+    for (const name of Object.keys(DEFAULT_KEYS)) {
+      const v = p.keys[name];
+      if (typeof v === 'string' && (v === '' || ACCEL.test(v))) k[name] = v;
+    }
+    if (Object.keys(k).length) o.keys = k;
+  }
+  return o;
+}
+
+function hasDuplicateKeys(keys) {
+  const used = Object.values(keys).filter(Boolean);
+  return new Set(used).size !== used.length;
+}
+
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  const keys = settings().keys, bad = [];
+  const actions = {
+    toggle: () => send('toggle'),
+    launcher: () => send('open-panel', 'launcher'),
+    mute: () => send('shortcut', 'mute')
+  };
+  for (const [name, fn] of Object.entries(actions)) {
+    const acc = keys[name];
+    if (!acc) continue;
+    let ok = false;
+    try { ok = globalShortcut.register(acc, fn); } catch {}
+    if (!ok) bad.push(name);
+  }
+  return bad;
+}
+
+const KEY_NAMES = { toggle: 'mostrar/ocultar', launcher: 'abrir el lanzador', mute: 'silenciar' };
+
+function applySettings(raw) {
+  const patch = cleanPatch(raw);
+  const cur = readCfg();
+  if (patch.keys) {
+    patch.keys = { ...DEFAULT_KEYS, ...(cur.keys || {}), ...patch.keys };
+    if (hasDuplicateKeys(patch.keys)) return { error: 'Dos atajos no pueden usar la misma combinación.', settings: settings() };
+  }
+  writeCfg({ ...cur, ...patch });
+  if (patch.keys) {
+    const bad = registerShortcuts();
+    if (bad.length) {
+      writeCfg(cur); registerShortcuts();
+      return { error: `No se pudo usar ese atajo para ${KEY_NAMES[bad[0]]}: otro programa lo tiene en uso.`, settings: settings() };
+    }
+  }
+  if (patch.autostart !== undefined) applyAutostart(patch.autostart);
+  place(); sendConfig(); rebuildMenu();
+  return { settings: settings() };
+}
+
+function sendConfig() { send('config', settings()); }
+
+// API local para avisos: POST http://127.0.0.1:47821/notify  (cabecera X-Boya: 1; X-Islet sigue valiendo)
+function startNotifyServer() {
+  const srv = http.createServer((req, res) => {
+    const h = req.headers;
+    // Solo desde este PC: el Host debe ser local (evita DNS rebinding) y no puede venir de una página web (Origin).
+    const hostOk = /^(127\.0\.0\.1|localhost)(:47821)?$/i.test(String(h.host || ''));
+    const marked = h['x-boya'] === '1' || h['x-islet'] === '1';
+    if (req.method !== 'POST' || req.url !== '/notify' || !hostOk || h.origin || !marked) { res.writeHead(404); return res.end(); }
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const j = JSON.parse(body);
+        const t = {
+          title: String(j.title || '').slice(0, 80),
+          text: String(j.text || '').slice(0, 160),
+          icon: j.icon ? String(j.icon).slice(0, 8) : undefined
+        };
+        if (j.ms !== undefined && j.ms !== null) {
+          const ms = Number(j.ms);
+          t.ms = ms === 0 ? 0 : Math.min(Math.max(ms || 3500, 1000), 60000); // 0 = hasta hacer clic
+        }
+        send('toast', t);
+        res.writeHead(204);
+      } catch { res.writeHead(400); }
+      res.end();
+    });
+  });
+  srv.on('error', e => console.error('Servidor de avisos:', e.message));
+  srv.listen(47821, '127.0.0.1');
+}
+
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+// ---- Inicio con Windows ----
+const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
+function readCfg() { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return {}; } }
+function writeCfg(c) { try { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(c)); } catch {} }
+function applyAutostart(on) {
+  // Sin empaquetar, hay que indicar a electron.exe la carpeta de la app.
+  const opts = { openAtLogin: on };
+  if (!app.isPackaged) { opts.path = process.execPath; opts.args = [app.getAppPath()]; }
+  app.setLoginItemSettings(opts);
+  // Quita la entrada de inicio que dejó la versión anterior ("islet"), para no arrancar dos veces.
+  try { app.setLoginItemSettings({ ...opts, openAtLogin: false, name: 'islet' }); } catch {}
+}
+
+// ---- avisos del móvil (ntfy) ----
+function phoneCfg() {
+  const c = readCfg(), n = c.ntfy || {};
+  return { server: n.server || 'https://ntfy.sh', topic: n.topic || '', token: n.token || '', whatsapp: c.whatsapp === 'app' ? 'app' : 'web' };
+}
+function validServer(sv) {
+  return /^https:\/\/[^\s/]+/i.test(sv) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(sv);
+}
+function newTopic() { return 'boya-' + crypto.randomBytes(10).toString('hex'); }
+function savePhone(patch) {
+  const c = readCfg();
+  const n = { ...(c.ntfy || {}) };
+  for (const k of ['server', 'topic', 'token']) if (patch[k] !== undefined) n[k] = patch[k];
+  const next = { ...c, ntfy: n };
+  if (patch.whatsapp) next.whatsapp = patch.whatsapp === 'app' ? 'app' : 'web';
+  writeCfg(next);
+  ntfy.configure(phoneCfg());
+}
+// Filtro común a los dos orígenes (ntfy y Boya Móvil). `app` puede venir vacío: entonces solo cuentan las palabras.
+function notePhoneApp(app) {
+  app = String(app || '').trim().slice(0, 60);
+  if (!app) return;
+  const c = readCfg(), seen = Array.isArray(c.phoneSeen) ? c.phoneSeen : [];
+  if (seen.some(x => String(x).toLowerCase() === app.toLowerCase())) return;
+  writeCfg({ ...c, phoneSeen: [app, ...seen].slice(0, 40) });
+  send('config', settings());
+}
+function phoneAllowed({ app, title, text }) {
+  const c = settings();
+  if (c.phonePauseUntil > Date.now()) return false;
+  const a = String(app || '').trim().toLowerCase();
+  if (a && c.phoneBlockedApps.some(x => x.toLowerCase() === a)) return false;
+  const hay = (String(title || '') + ' ' + String(text || '')).toLowerCase();
+  return !c.phoneBlockWords.some(w => hay.includes(w.toLowerCase()));
+}
+function deliverPhone(t, n) {
+  notePhoneApp(n.app);
+  if (settings().toastPhone === false || !phoneAllowed(n)) return;
+  send('toast', t);
+}
+function phoneToast(m) {
+  const title = String(m.title || '').slice(0, 80) || 'Móvil';
+  const text = String(m.message || '').slice(0, 160);
+  const tags = Array.isArray(m.tags) ? m.tags.map(t => String(t).toLowerCase()) : [];
+  const t = { title, text, icon: '📱' };
+  if (tags.includes('whatsapp') || /whatsapp/i.test(title)) { t.icon = '💬'; t.action = 'whatsapp'; }
+  else if (tags.includes('telegram') || /telegram/i.test(title)) t.icon = '✈️';
+  else if (tags.includes('call') || tags.includes('llamada') || /llamada|call/i.test(title + ' ' + text)) t.icon = '📞';
+  else if (tags.includes('mail') || tags.includes('gmail') || /gmail|correo|e-?mail|outlook/i.test(title)) t.icon = '✉️';
+  else if (tags.includes('sms') || /\bsms\b|mensajes/i.test(title)) t.icon = '💬';
+  else if (tags.includes('instagram') || /instagram/i.test(title)) t.icon = '📷';
+  return t;
+}
+
+// ---- Boya Móvil (avisos directos por Wi-Fi, cifrados) ----
+const link = new LinkServer();
+const linkKey = () => { const k = (readCfg().link || {}).key; return parseKey(k) ? k : ''; };
+// Últimos avisos del móvil (para descartarlos o responderlos desde la isla) y último texto compartido desde el móvil.
+const recentPhone = [];
+let lastShared = null;
+function linkInfo() {
+  const st = link.status();
+  return {
+    paired: !!linkKey(), listening: st.listening, port: st.port, error: st.error, lastSeen: st.lastSeen, count: st.count, hosts: lanHosts(),
+    phone: st.phone,
+    recent: recentPhone.map(r => ({ nid: r.nid, app: r.app, title: r.title, text: r.text, reply: r.reply, replied: !!r.replied, icon: r.icon, t: r.t })),
+    shared: lastShared ? { text: lastShared.text, t: lastShared.t, url: !!sharedUrl() } : null
+  };
+}
+const pushLink = () => send('link-status', linkInfo());
+// Solo se abre un enlace si el texto compartido es exactamente una dirección http(s).
+function sharedUrl() {
+  if (!lastShared) return null;
+  try { const u = new URL(lastShared.text.trim()); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null; } catch { return null; }
+}
+function noteRecent(n, t) {
+  if (!n.nid) return;
+  const i = recentPhone.findIndex(r => r.nid === n.nid);
+  if (i >= 0) recentPhone.splice(i, 1);
+  recentPhone.unshift({ nid: n.nid, app: n.app || '', title: n.title || '', text: n.text || '', reply: !!n.reply, icon: (t && t.icon) || '📱', t: Date.now() });
+  recentPhone.length = Math.min(recentPhone.length, 8);
+  pushLink();
+}
+function dropRecent(nid) {
+  const i = recentPhone.findIndex(r => r.nid === nid);
+  if (i >= 0) { recentPhone.splice(i, 1); pushLink(); }
+}
+const LINK_ICONS = [
+  [/^com\.whatsapp/, '💬', 'whatsapp'], [/^org\.telegram|^org\.thunderdog/, '✈️'], [/gm$|\.gmail|outlook|\.mail/, '✉️'],
+  [/dialer|incallui|telecom|\.phone$/, '📞'], [/messaging|\.mms|\.sms/, '💬'], [/instagram/, '📷']
+];
+function linkToast(n) {
+  const t = { title: n.app || n.title || 'Móvil', text: (n.app && n.title ? n.title + ': ' : '') + n.text, icon: '📱' };
+  for (const [re, icon, action] of LINK_ICONS) if (re.test(n.pkg)) { t.icon = icon; if (action) t.action = action; break; }
+  t.text = t.text.slice(0, 160); t.title = t.title.slice(0, 80);
+  return t;
+}
+
+// ---- IPC de ajustes, equipo y puente ----
+let sysTimer = 0, prevCpu = null;
+function cpuNow() {
+  return os.cpus().reduce((a, c) => {
+    const t = c.times;
+    a.idle += t.idle; a.total += t.user + t.nice + t.sys + t.idle + t.irq;
+    return a;
+  }, { idle: 0, total: 0 });
+}
+function sendSys() {
+  const now = cpuNow();
+  let cpu = null;
+  if (prevCpu) {
+    const dt = now.total - prevCpu.total, di = now.idle - prevCpu.idle;
+    cpu = dt > 0 ? Math.max(0, Math.min(100, Math.round((1 - di / dt) * 100))) : 0;
+  }
+  prevCpu = now;
+  const total = os.totalmem(), free = os.freemem();
+  let onBattery = false;
+  try { onBattery = powerMonitor.isOnBatteryPower(); } catch {}
+  send('sys', { cpu, ram: Math.round((1 - free / total) * 100), usedGb: (total - free) / 2 ** 30, totalGb: total / 2 ** 30, uptime: os.uptime(), onBattery });
+}
+
+let hasBatteryP = null;
+function hasBattery() { // solo se consulta una vez: los PC de sobremesa no tienen batería
+  if (!hasBatteryP) hasBatteryP = new Promise(res => {
+    if (process.platform !== 'win32') return res(false);
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_Battery | Measure-Object).Count'],
+      { windowsHide: true, timeout: 20000 }, (err, out) => res(!err && parseInt(String(out).trim(), 10) > 0));
+  });
+  return hasBatteryP;
+}
+
+let lastUpdate = null, seenUpdate = '', updating = false;
+const upT = (c, es, en) => (c.lang === 'en' ? en : es);
+// Descarga la versión nueva, comprueba su huella, la instala y reinicia Boya. Solo con Boya sin empaquetar (carpeta + electron).
+async function installLatest(r, c) {
+  if (updating) return { ok: false, error: 'busy' };
+  if (app.isPackaged) return { ok: false, error: 'packaged' };
+  if (!r || !r.ok || !r.newer || !r.zipUrl || !r.shaUrl) return { ok: false, error: 'assets' };
+  updating = true;
+  send('toast', { title: upT(c, 'Actualizando Boya', 'Updating Boya'), text: upT(c, `Descargando la ${r.latest}…`, `Downloading ${r.latest}…`), icon: '⬇', ms: 5000 });
+  try {
+    const [zip, shaText] = await Promise.all([fetchBuf(r.zipUrl, { maxBytes: MAX_ZIP }), fetchBuf(r.shaUrl, { maxBytes: 4096 }).then(b => b.toString('utf8'))]);
+    // Windows no deja sustituir un script que PowerShell tiene abierto: se para el puente un momento.
+    try { bridge.stop(); } catch {}
+    await new Promise(r2 => setTimeout(r2, 900));
+    const res = installUpdate({ zip, shaText, expectVersion: r.latest, currentVersion: app.getVersion(), appDir: app.getAppPath(), workDir: path.join(app.getPath('userData'), 'update') });
+    if (!res.ok) throw new Error(res.error);
+    send('toast', { title: upT(c, `Boya ${r.latest} instalada`, `Boya ${r.latest} installed`), text: upT(c, 'Reiniciando…', 'Restarting…'), icon: '✔', ms: 4000 });
+    setTimeout(() => { app.relaunch({ args: [app.getAppPath()] }); app.quit(); }, 3500);
+    return { ok: true, version: r.latest };      // `updating` se queda activo: no se instala nada más antes de reiniciar
+  } catch (e) {
+    updating = false;
+    try { bridge.start(); } catch {}
+    const msg = String((e && e.message) || e).slice(0, 120);
+    send('toast', { title: upT(c, 'No se pudo actualizar Boya', 'Could not update Boya'), text: msg, icon: '⚠', ms: 9000 });
+    return { ok: false, error: msg };
+  }
+}
+async function runUpdateCheck(manual) {
+  const c = settings();
+  if (!c.updateRepo) return { ok: false, error: 'repo' };
+  const r = await checkUpdate(c.updateRepo, app.getVersion());
+  if (r.ok) {
+    lastUpdate = r;
+    if (r.newer && !manual && seenUpdate !== r.latest) {
+      seenUpdate = r.latest;
+      if (c.updateAuto && !app.isPackaged && r.zipUrl && r.shaUrl) { installLatest(r, c); return r; }
+      send('toast', { title: upT(c, `Boya ${r.latest} disponible`, `Boya ${r.latest} available`), text: upT(c, 'Abre Ajustes → Actualizaciones para instalarla', 'Open Settings → Updates to install it'), icon: '⬆', ms: 8000 });
+    }
+  }
+  return r;
+}
+let updateTimer = null;
+function scheduleUpdates() {
+  clearInterval(updateTimer);
+  setTimeout(() => { if (settings().updateCheck) runUpdateCheck(false); }, 20000);
+  updateTimer = setInterval(() => { if (settings().updateCheck) runUpdateCheck(false); }, 6 * 3600 * 1000);
+}
+
+function registerIpcExtras() {
+  ipcHandle('link-get', () => linkInfo());
+  ipcHandle('link-pair', () => {
+    const c = readCfg();
+    let key = linkKey();
+    if (!key) { key = newKey(); writeCfg({ ...c, link: { key } }); }
+    link.configure({ key, port: LINK_PORT });
+    return { ...linkInfo(), payload: pairPayload({ key, port: LINK_PORT }) };
+  });
+  ipcHandle('link-unpair', () => {
+    const c = readCfg(); delete c.link; writeCfg(c);
+    link.configure({});
+    recentPhone.length = 0; lastShared = null;
+    return linkInfo();
+  });
+  // Órdenes al móvil: sonar, descartar un aviso, responder, mandar texto. Solo si el móvil está conectado ahora.
+  ipcHandle('phone-cmd', (_e, c) => {
+    if (!c || typeof c !== 'object') return { ok: false, error: 'invalid' };
+    const cmd = { c: String(c.c || ''), on: c.on, nid: c.nid, text: c.text };
+    if (cmd.c === 'dismiss' || cmd.c === 'reply') { if (!recentPhone.some(r => r.nid === cmd.nid)) return { ok: false, error: 'gone' }; }
+    if (!link.phoneOnline()) return { ok: false, error: 'offline' };
+    if (!link.send(cmd)) return { ok: false, error: 'invalid' };
+    if (cmd.c === 'ring') link.phone.ring = !!cmd.on;
+    if (cmd.c === 'dismiss') dropRecent(cmd.nid);
+    if (cmd.c === 'reply') { const r = recentPhone.find(x => x.nid === cmd.nid); if (r) r.replied = true; }
+    pushLink();
+    return { ok: true };
+  });
+  ipcHandle('shared-open', () => { const u = sharedUrl(); if (!u) return false; shell.openExternal(u); return true; });
+  ipcHandle('shared-copy', () => { if (!lastShared) return false; clipboard.writeText(lastShared.text); return true; });
+  ipcHandle('update-check', () => runUpdateCheck(true));
+  ipcHandle('update-install', async () => {
+    const c = settings();
+    const r = (lastUpdate && lastUpdate.ok && lastUpdate.newer) ? lastUpdate : await runUpdateCheck(true);
+    if (!r || !r.ok) return r || { ok: false, error: 'repo' };
+    return installLatest(r, c);
+  });
+  ipcHandle('update-open', () => {
+    if (lastUpdate && lastUpdate.ok && lastUpdate.url.startsWith('https://github.com/')) { shell.openExternal(lastUpdate.url); return true; }
+    return false;
+  });
+  ipcHandle('settings-get', () => ({ settings: settings(), bridge: lastBridge }));
+  ipcHandle('settings-set', (_e, p) => applySettings(p));
+
+  ipcHandle('settings-export', async () => {
+    const r = await dialog.showSaveDialog({ title: 'Guardar ajustes de Boya', defaultPath: 'boya-ajustes.json', filters: [{ name: 'Ajustes de Boya', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    const c = readCfg(), s = settings();
+    const out = { boya: 1, exportedAt: new Date().toISOString(), settings: {
+      ...s, whatsapp: c.whatsapp === 'app' ? 'app' : 'web',
+      favorites: Array.isArray(c.favorites) ? c.favorites : [],
+      ntfy: { server: (c.ntfy && c.ntfy.server) || 'https://ntfy.sh', topic: (c.ntfy && c.ntfy.topic) || '' } // sin el token
+    } };
+    try { fs.writeFileSync(r.filePath, JSON.stringify(out, null, 2)); return { ok: true, file: path.basename(r.filePath) }; }
+    catch { return { error: 'No se pudo guardar el archivo.' }; }
+  });
+
+  ipcHandle('settings-import', async () => {
+    const r = await dialog.showOpenDialog({ title: 'Importar ajustes de Boya', properties: ['openFile'], filters: [{ name: 'Ajustes de Boya', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    let j;
+    try {
+      if (fs.statSync(r.filePaths[0]).size > 200 * 1024) return { error: 'El archivo es demasiado grande.' };
+      j = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+    } catch { return { error: 'No es un archivo de ajustes válido.' }; }
+    if (!j || (j.boya !== 1 && j.islet !== 1) || !j.settings || typeof j.settings !== 'object') return { error: 'No es un archivo de ajustes de Boya.' };
+    const s = j.settings, cur = readCfg();
+    const patch = cleanPatch(s);
+    if (patch.keys) {
+      patch.keys = { ...DEFAULT_KEYS, ...patch.keys };
+      if (hasDuplicateKeys(patch.keys)) delete patch.keys;
+    }
+    if (s.whatsapp === 'app' || s.whatsapp === 'web') patch.whatsapp = s.whatsapp;
+    let skipped = 0;
+    if (Array.isArray(s.favorites)) {
+      // Se SUMAN a los favoritos actuales (nunca los reemplazan) y solo si existen en este PC.
+      const incoming = s.favorites.slice(0, 200);
+      const ok = incoming.filter(f => f && typeof f.name === 'string' && typeof f.path === 'string' && f.path.length < 500
+        && (path.isAbsolute(f.path) || path.win32.isAbsolute(f.path)) && fs.existsSync(f.path));
+      skipped = incoming.length - ok.length;
+      const list = Array.isArray(cur.favorites) ? [...cur.favorites] : [];
+      for (const f of ok) if (!list.some(x => x.path === f.path)) list.push({ name: f.name.slice(0, 60), path: f.path });
+      patch.favorites = list.slice(0, 60);
+    }
+    if (s.ntfy && typeof s.ntfy === 'object') {
+      const n = { ...(cur.ntfy || {}) };
+      if (typeof s.ntfy.topic === 'string' && isValidTopic(s.ntfy.topic)) n.topic = s.ntfy.topic;
+      if (typeof s.ntfy.server === 'string' && validServer(s.ntfy.server.trim().replace(/\/+$/, ''))) n.server = s.ntfy.server.trim().replace(/\/+$/, '');
+      patch.ntfy = n;
+    }
+    writeCfg({ ...cur, ...patch });
+    applyAutostart(!!readCfg().autostart);
+    registerShortcuts(); place(); sendConfig(); rebuildMenu(); ntfy.configure(phoneCfg());
+    return { ok: true, settings: settings(), skipped };
+  });
+
+  // Mientras se graba un atajo nuevo, los atajos globales se pausan para que no se disparen.
+  ipcOn('shortcuts-pause', (_e, on) => { if (on) globalShortcut.unregisterAll(); else registerShortcuts(); });
+  ipcOn('sys-on', (_e, on) => {
+    clearInterval(sysTimer); sysTimer = 0; prevCpu = null;
+    if (on) { sendSys(); sysTimer = setInterval(sendSys, 2000); }
+  });
+  ipcHandle('has-battery', () => hasBattery());
+  ipcOn('bridge-restart', () => bridge.restart());
+  ipcHandle('bridge-diag', () => {
+    const mm = lastMedia && lastMedia.has ? `\nÚltima música leída: app=${lastMedia.app} · estado=${lastMedia.status} · posición=${lastMedia.pos} s · duración=${lastMedia.dur} s` : '\nÚltima música leída: nada';
+    return bridge.diagnostics() + mm + `\nBoya ${app.getVersion()} · Electron ${process.versions.electron} · Windows ${os.release()}`;
+  });
+}
+
+app.on('web-contents-created', (_e, wc) => { wc.on('will-attach-webview', ev => ev.preventDefault()); });
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  createWindow();
+  if (!app.isPackaged) {
+    try { fs.writeFileSync(path.join(__dirname, 'electron-path.txt'), process.execPath); } catch {}
+  }
+  const cfg = readCfg();
+  if (cfg.autostart === undefined) { cfg.autostart = true; writeCfg(cfg); }
+  applyAutostart(cfg.autostart);
+
+  bridge.on('media', m => { lastMedia = m; send('media', m); });
+  bridge.on('thumb', m => send('thumb', m));
+  bridge.on('audio', m => send('audio', m));
+  bridge.on('devices', m => send('devices', m));
+  bridge.on('bright', m => send('bright', m));
+  bridge.on('apps', m => send('apps', m));
+  bridge.on('radios', m => send('radios', m));
+  bridge.on('device', m => {
+    if (settings().toastDevices === false) return;
+    const name = String(m.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80);
+    if (!name) return;
+    const en = settings().lang === 'en', on = m.action === 'connected';
+    const ICONS = { Keyboard: '⌨️', Mouse: '🖱️', Camera: '📷', Image: '📷', DiskDrive: '💾', WPD: '📱', Printer: '🖨️', Bluetooth: '🎧', HIDClass: '🎮' };
+    send('toast', { title: on ? (en ? 'Device connected' : 'Dispositivo conectado') : (en ? 'Device disconnected' : 'Dispositivo desconectado'), text: name, icon: ICONS[m.cls] || '🔌', ms: 3500 });
+  });
+  bridge.on('status', st => { lastBridge = st; send('bridge-status', st); });
+  bridge.start();
+  { // tema privado aleatorio la primera vez
+    const c = readCfg();
+    if (!c.ntfy || !isValidTopic(c.ntfy.topic)) writeCfg({ ...c, ntfy: { ...(c.ntfy || {}), topic: newTopic() } });
+  }
+  ntfy.on('message', m => { const t = phoneToast(m); deliverPhone(t, { app: t.title, title: t.title, text: t.text }); });
+  ntfy.on('status', c => send('phone-status', { connected: c }));
+  ntfy.configure(phoneCfg());
+  link.on('notif', n => { const t = linkToast(n); deliverPhone(t, n); if (phoneAllowed(n)) noteRecent(n, t); });
+  link.on('gone', g => dropRecent(g.nid));
+  link.on('share', sh => {
+    lastShared = { text: sh.text, t: Date.now() };
+    clipboard.writeText(sh.text);
+    send('toast', { title: 'Texto del móvil copiado', text: sh.text.replace(/\s+/g, ' ').slice(0, 160), icon: '📋' });
+    pushLink();
+  });
+  link.on('status', () => pushLink());
+  { let wasOn = false; setInterval(() => { const o = link.phoneOnline(); if (o !== wasOn) { wasOn = o; pushLink(); } }, 5000); }
+  link.configure({ key: linkKey(), port: LINK_PORT });
+  startNotifyServer();
+
+  ipcOn('ignore-mouse', (_e, ignore) => {
+    if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true });
+  });
+  const CMDS = new Set(['vol', 'mute', 'playpause', 'next', 'prev', 'seek', 'device', 'bright', 'wifi', 'bt', 'appson', 'appvol', 'appmute']);
+  ipcOn('cmd', (_e, name, arg) => {
+    if (typeof name !== 'string' || !CMDS.has(name)) return;
+    if (arg === undefined || arg === null) return bridge.send(name);
+    // Sin saltos de línea ni caracteres de control: una línea = una orden.
+    const a = String(arg).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 300);
+    bridge.send(`${name} ${a}`);
+  });
+  ipcOn('open-settings', (_e, uri) => {
+    if (typeof uri === 'string' && uri.startsWith('ms-settings:')) shell.openExternal(uri);
+  });
+  ipcHandle('lyrics', (_e, p) => getLyrics(p));
+
+  // ---- lanzador ----
+  let appIndex = [], appIndexAt = 0;
+  const refreshIndex = async () => {
+    if (appIndex.length && Date.now() - appIndexAt < 5 * 60 * 1000) return;
+    appIndexAt = Date.now();
+    const dirs = [
+      path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+      path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    ];
+    appIndex = await launcher.buildIndex(dirs);
+  };
+  const iconCache = new Map();
+  const iconOf = async p => {
+    if (iconCache.has(p)) return iconCache.get(p);
+    try { const url = (await app.getFileIcon(p, { size: 'large' })).toDataURL(); iconCache.set(p, url); return url; }
+    catch { return ''; }
+  };
+  const favs = () => (Array.isArray(readCfg().favorites) ? readCfg().favorites : []);
+  const withIcons = list => Promise.all(list.map(async f => ({ ...f, icon: await iconOf(f.path) })));
+  ipcHandle('launcher-get', async () => { refreshIndex(); return withIcons(favs()); });
+  ipcHandle('launcher-add', async (_e, kind) => {
+    const r = await dialog.showOpenDialog(kind === 'folder'
+      ? { properties: ['openDirectory', 'multiSelections'] }
+      : { properties: ['openFile', 'multiSelections'], filters: [
+          { name: 'Aplicaciones y accesos directos', extensions: ['exe', 'lnk', 'url', 'bat', 'cmd'] },
+          { name: 'Todos los archivos', extensions: ['*'] }] });
+    if (r.canceled) return null;
+    const list = favs();
+    for (const p of r.filePaths) {
+      if (!list.some(f => f.path === p)) list.push({ name: path.basename(p).replace(/\.(exe|lnk|url|bat|cmd)$/i, ''), path: p });
+    }
+    writeCfg({ ...readCfg(), favorites: list });
+    return withIcons(list);
+  });
+  ipcHandle('launcher-remove', async (_e, p) => {
+    const list = favs().filter(f => f.path !== p);
+    writeCfg({ ...readCfg(), favorites: list });
+    return withIcons(list);
+  });
+  ipcHandle('launcher-search', async (_e, q) => { await refreshIndex(); return launcher.search(appIndex, q); });
+  ipcHandle('icon', (_e, p) => { p = String(p); return path.isAbsolute(p) && fs.existsSync(p) ? iconOf(p) : ''; });
+  ipcOn('launch', (_e, p) => {
+    if (favs().some(f => f.path === p) || appIndex.some(i => i.path === p)) {
+      shell.openPath(p).then(err => { if (err) console.error('No se pudo abrir:', err); });
+    }
+  });
+  // ---- móvil ----
+  ipcHandle('phone-get', () => { const { server, topic, whatsapp } = phoneCfg(); return { server, topic, whatsapp, connected: ntfy.connected }; });
+  ipcHandle('phone-set', (_e, p) => {
+    const patch = {};
+    if (p && p.topic !== undefined) { if (!isValidTopic(p.topic)) return { error: 'El tema debe tener entre 6 y 64 letras, números, - o _' }; patch.topic = String(p.topic); }
+    if (p && p.server !== undefined) {
+      const sv = String(p.server).trim().replace(/\/+$/, '');
+      if (!validServer(sv)) return { error: 'El servidor debe empezar por https://' };
+      patch.server = sv;
+    }
+    if (p && p.whatsapp) patch.whatsapp = p.whatsapp;
+    savePhone(patch);
+    const { server, topic, whatsapp } = phoneCfg();
+    return { server, topic, whatsapp, connected: ntfy.connected };
+  });
+  ipcHandle('phone-new', () => { savePhone({ topic: newTopic() }); const { topic } = phoneCfg(); return { topic }; });
+  ipcHandle('phone-test', async () => {
+    try { return await publish(phoneCfg(), { title: 'WhatsApp', message: 'Mensaje de prueba desde Boya', tags: ['whatsapp'] }); } catch { return false; }
+  });
+  ipcOn('open-action', (_e, a) => {
+    if (!a) return;
+    if (a.action === 'whatsapp') shell.openExternal(phoneCfg().whatsapp === 'app' ? 'whatsapp://' : 'https://web.whatsapp.com');
+    else if (a.action === 'restart-bridge') bridge.restart();
+  });
+  ipcOn('copy-text', (_e, t) => clipboard.writeText(String(t).slice(0, 2000)));
+  ipcOn('focusable', (_e, v) => { if (win) { win.setFocusable(!!v); if (v) win.focus(); } });
+
+  { const bad = registerShortcuts(); if (bad.length) console.error('Atajos en uso por otro programa:', bad.join(', ')); }
+  registerIpcExtras();
+  scheduleUpdates();
+
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')));
+  tray.setToolTip('Boya');
+  const setCfg = patch => applySettings(patch);
+  const buildMenu = () => {
+    const c = settings(), scale = c.scale, pos = c.pos;
+    return Menu.buildFromTemplate([
+      { label: 'Mostrar / ocultar Boya (' + (c.keys.toggle ? c.keys.toggle.replace('Control', 'Ctrl') : 'sin atajo') + ')', click: () => send('toggle') },
+      { label: 'Abrir ajustes', click: () => send('open-panel', 'settings') },
+      { type: 'separator' },
+      { label: 'Tamaño', submenu: [
+        ['Pequeño (85 %)', 0.85], ['Normal (100 %)', 1], ['Grande (120 %)', 1.2], ['Muy grande (140 %)', 1.4]
+      ].map(([label, v]) => ({ label, type: 'radio', checked: scale === v, click: () => setCfg({ scale: v }) })) },
+      { label: 'Posición', submenu: [
+        ['Centro', 'center'], ['Izquierda', 'left'], ['Derecha', 'right']
+      ].map(([label, v]) => ({ label, type: 'radio', checked: pos === v, click: () => setCfg({ pos: v }) })) },
+      { label: 'Tema', submenu: [
+        ['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Alto contraste', 'contrast'], ['Automático (por hora)', 'auto-time'], ['Automático (como Windows)', 'auto-system']
+      ].map(([label, v]) => ({ label, type: 'radio', checked: c.theme === v, click: () => setCfg({ theme: v }) })) },
+      { label: 'Color de acento', submenu: [
+        ['Según la portada', 'auto'], ['Violeta', 'violet'], ['Azul', 'blue'], ['Verde', 'green'], ['Rosa', 'pink'], ['Naranja', 'orange'], ['Rojo', 'red'], ['Color propio (en Ajustes)', 'custom']
+      ].map(([label, v]) => ({ label, type: 'radio', checked: c.accent === v, click: () => setCfg({ accent: v }) })) },
+      { label: 'Bordes', submenu: [
+        ['Redondeados', 'round'], ['Cuadrados', 'square']
+      ].map(([label, v]) => ({ label, type: 'radio', checked: c.shape === v, click: () => setCfg({ shape: v }) })) },
+      { label: 'Duración de los avisos', submenu: [
+        ['2 segundos', 2000], ['3,5 segundos', 3500], ['6 segundos', 6000], ['10 segundos', 10000], ['Hasta hacer clic', 0]
+      ].map(([label, v]) => ({ label, type: 'radio', checked: c.toastMs === v, click: () => setCfg({ toastMs: v }) })) },
+      { label: 'Mostrar letra de canciones', type: 'checkbox', checked: c.lyrics,
+        click: item => setCfg({ lyrics: item.checked }) },
+      { label: 'Avisar al cambiar de canción', type: 'checkbox', checked: c.toastSong,
+        click: item => setCfg({ toastSong: item.checked }) },
+      { label: 'Iniciar con Windows', type: 'checkbox', checked: c.autostart,
+        click: item => setCfg({ autostart: item.checked }) },
+      { type: 'separator' },
+      { label: 'Reiniciar el puente de música y volumen', click: () => bridge.restart() },
+      { label: 'Salir', click: () => app.quit() }
+    ]);
+  };
+  rebuildMenu = () => { if (tray) tray.setContextMenu(buildMenu()); };
+  tray.setContextMenu(buildMenu());
+});
+
+app.on('will-quit', () => { globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
+app.on('window-all-closed', () => app.quit());

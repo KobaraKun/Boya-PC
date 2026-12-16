@@ -1,0 +1,5 @@
+node_modules/
+dist/
+electron-path.txt
+*.log
+.DS_Store
