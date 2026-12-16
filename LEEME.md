@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.9.4 — batería del móvil en la isla
+- Con la música en pausa, la isla compacta muestra también la batería del móvil (`📱 80%`, con ⚡ si está cargando y en rojo si baja del 15 %). Hace falta Boya Móvil 1.1 conectado.
+- Se cambia en Ajustes → «Batería del móvil»: No, En pausa (por defecto) o Siempre.
+
 ## 0.9.3 — versión de prueba de la actualización del .exe
 - Sin cambios de funciones: sirve para comprobar que la Boya instalada con el .exe se actualiza y se vuelve a abrir sola.
 

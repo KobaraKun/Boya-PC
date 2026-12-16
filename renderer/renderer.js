@@ -105,6 +105,7 @@
     if (typeof c.compactCover === 'boolean') island.dataset.ccover = c.compactCover ? 'on' : 'off';
     if (typeof c.compactEq === 'boolean') island.dataset.eq = c.compactEq ? 'on' : 'off';
     if (c.compactBattery !== undefined) S.cfg.compactBattery = c.compactBattery;
+    if (c.phoneBattery !== undefined) S.cfg.phoneBattery = c.phoneBattery;
     for (const k of ['expandOn', 'pauseInfo', 'wheelVolume', 'compactInfo', 'clockFmt', 'clockSec']) if (c[k] !== undefined) S.cfg[k] = c[k];
     if (typeof c.hideIdle === 'boolean') island.dataset.hide = c.hideIdle ? 'on' : 'off';
     if (c.compactWidth) island.dataset.cw = c.compactWidth;
@@ -1041,6 +1042,7 @@
     setList.append(row('Formato de hora', seg([['24 h', '24'], ['12 h', '12']], ST.clockFmt, v => save({ clockFmt: v }))));
     setList.append(row('Mostrar segundos', sw(ST.clockSec === true, v => save({ clockSec: v }))));
     setList.append(row('Encoger al sacar el ratón', seg([['Nunca', 0], ['1 s', 1000], ['2 s', 2000], ['5 s', 5000], ['10 s', 10000]], ST.collapseMs, v => save({ collapseMs: v }))));
+    setList.append(row('Batería del móvil', seg([['No', 'off'], ['En pausa', 'idle'], ['Siempre', 'always']], ST.phoneBattery || 'idle', v => save({ phoneBattery: v }))));
     setList.append(row('Batería (si no está enchufado)', seg([['No', 'off'], ['En pausa', 'idle'], ['Siempre', 'always']], ST.compactBattery, v => save({ compactBattery: v }))));
     setList.append(row('Mostrar el reloj', sw(ST.compactClock !== false, v => save({ compactClock: v }))));
     setList.append(row('Mostrar la portada', sw(ST.compactCover !== false, v => save({ compactCover: v }))));
@@ -1311,6 +1313,16 @@
     const showBat = !!cb && !!bat && !bat.charging && (bm === 'always' || (bm === 'idle' && !playing()));
     if (cb) cb.hidden = !showBat;
     island.dataset.bat = showBat ? 'on' : 'off';
+    // batería del móvil (si Boya Móvil está conectado y manda la batería)
+    const pcb = $('#cPhBat'), ph = (S.link && S.link.phone) || {}, pm = S.cfg.phoneBattery || 'idle';
+    const showPh = !!pcb && !!S.link && !!S.link.paired && !!ph.online && ph.bat >= 0 && (pm === 'always' || (pm === 'idle' && !playing()));
+    if (pcb) pcb.hidden = !showPh;
+    island.dataset.pbat = showPh ? 'on' : 'off';
+    if (showPh) {
+      const t = '📱 ' + ph.bat + '%' + (ph.chg ? '⚡' : '');
+      if (pcb.textContent !== t) pcb.textContent = t;
+      pcb.classList.toggle('low', ph.bat <= 15 && !ph.chg);
+    }
     if (showBat) {
       const pct = Math.round(bat.level * 100);
       const t = '🔋 ' + pct + '%';

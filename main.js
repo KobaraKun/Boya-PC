@@ -178,6 +178,7 @@ function settings() {
     lyrics: c.lyrics !== false,
     collapseMs: Number.isInteger(c.collapseMs) && c.collapseMs >= 0 && c.collapseMs <= 60000 ? c.collapseMs : 2000,
     compactBattery: ['off', 'idle', 'always'].includes(c.compactBattery) ? c.compactBattery : 'off',
+    phoneBattery: ['off', 'idle', 'always'].includes(c.phoneBattery) ? c.phoneBattery : 'idle',
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -235,6 +236,7 @@ function cleanPatch(p) {
   if (typeof p.lyrics === 'boolean') o.lyrics = p.lyrics;
   if (Number.isInteger(p.collapseMs) && p.collapseMs >= 0 && p.collapseMs <= 60000) o.collapseMs = p.collapseMs;
   if (['off', 'idle', 'always'].includes(p.compactBattery)) o.compactBattery = p.compactBattery;
+  if (['off', 'idle', 'always'].includes(p.phoneBattery)) o.phoneBattery = p.phoneBattery;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;

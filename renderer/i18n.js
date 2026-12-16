@@ -22,7 +22,7 @@
     'Avisar de batería baja': 'Notify on low battery', 'Avisar de versiones nuevas': 'Notify about new versions', 'Avisos del móvil': 'Phone alerts',
     'Avisos y sistema': 'Alerts and system', 'Azul': 'Blue', 'Añade Ctrl, Alt, Mayús o Win a la combinación.': 'Add Ctrl, Alt, Shift or Win to the combination.',
     'Añadir app': 'Add app', 'Añadir carpeta': 'Add folder', 'Barra al cambiar el brillo': 'Bar when brightness changes', 'Barra al cambiar el volumen': 'Bar when volume changes',
-    'Batería': 'Battery', 'Batería (si no está enchufado)': 'Battery (when unplugged)', 'Batería baja': 'Low battery', 'Batería muy baja': 'Very low battery', 'Bordes': 'Corners',
+    'Batería': 'Battery', 'Batería (si no está enchufado)': 'Battery (when unplugged)', 'Batería del móvil': 'Phone battery', 'Batería baja': 'Low battery', 'Batería muy baja': 'Very low battery', 'Bordes': 'Corners',
     'Boya: música y volumen sin respuesta': 'Boya: music and volume not responding', 'Brillo': 'Brightness', 'Buscando…': 'Checking…', 'Buscar ahora': 'Check now',
     'Buscar aplicaciones… (Enter abre la primera)': 'Search apps… (Enter opens the first)', 'Cargando': 'Charging', 'Centro': 'Center', 'Claro': 'Light',
     'Clic derecho en un favorito para quitarlo.': 'Right-click a favorite to remove it.', 'Color': 'Color', 'Color propio': 'Custom color', 'Como Windows': 'Like Windows',

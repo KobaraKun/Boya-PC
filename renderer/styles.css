@@ -51,6 +51,11 @@ svg { fill: currentColor; }
 #island[data-hide="on"][data-mode="compact"][data-idle="true"] { opacity: 0; pointer-events: none; }
 #island[data-mode="compact"][data-idle="true"][data-bat="on"] { width: 150px; }
 #island[data-mode="compact"][data-idle="true"][data-bat="on"][data-clock="off"] { width: 96px; }
+#island[data-mode="compact"][data-idle="true"][data-pbat="on"] { width: 144px; }
+#island[data-mode="compact"][data-idle="true"][data-pbat="on"][data-wclock="on"] { width: 184px; }
+#island[data-mode="compact"][data-idle="true"][data-pbat="on"][data-bat="on"] { width: 210px; }
+#island[data-mode="compact"][data-idle="true"][data-pbat="on"][data-bat="on"][data-wclock="on"] { width: 250px; }
+#island[data-mode="compact"][data-idle="true"][data-pbat="on"][data-bat="on"][data-clock="off"] { width: 156px; }
 #island[data-mode="volume"]   { width: 420px; height: 42px; }
 #island[data-mode="toast"]    { width: 440px; height: 66px; border-radius: var(--r-t);
   transition: width .6s cubic-bezier(.34, 1.45, .5, 1), height .6s cubic-bezier(.34, 1.45, .5, 1), border-radius .6s cubic-bezier(.34, 1.45, .5, 1), background .6s;
