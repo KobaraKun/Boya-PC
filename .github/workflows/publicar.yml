@@ -36,3 +36,33 @@ jobs:
           else
             gh release create "$TAG" "Boya-$VER.zip" "Boya-$VER.zip.sha256" --title "Boya $VER" --notes "$NOTES" --target "$GITHUB_SHA" --latest
           fi
+
+  # El instalador de Windows (.exe) se crea en un Windows de GitHub y se añade a la misma release.
+  exe:
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Crear el instalador
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Subir el instalador a la release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          F=$(ls dist/Boya-instalador-*.exe | head -n 1)
+          sha256sum "$F" | cut -d' ' -f1 > "$F.sha256"
+          ls -la dist
+          gh release upload "v$VER" "$F" "$F.sha256" --clobber

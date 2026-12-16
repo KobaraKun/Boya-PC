@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.9.1
+- Cada versión publicada en GitHub incluye también el instalador de Windows (`Boya-instalador-X.Y.Z.exe`), creado automáticamente. No está firmado: Windows SmartScreen avisará de «editor desconocido» (Más información → Ejecutar de todas formas).
+- Esta versión no cambia nada en Boya; sirve también para comprobar que la actualización automática funciona en tu PC.
+
 ## 0.9.0 — Boya se actualiza sola
 - **Actualización automática**: Boya mira cada 6 horas la última release del repositorio de GitHub (por defecto `KobaraKun/Boya-PC`). Si hay una versión nueva, descarga `Boya-X.Y.Z.zip`, comprueba su huella SHA-256, lo descomprime aparte, revisa que esté completo y sin errores, **guarda una copia de lo que cambia** y se reinicia sola. Si algo falla, deja todo como estaba y avisa.
 - Se puede apagar en Ajustes → Actualizaciones («Instalar las actualizaciones solas»); también hay un botón «Instalar ahora».
