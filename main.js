@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Tray, Menu, nativeImage, dialog, clipboard, powerMonitor, session } = require('electron');
 const { pathToFileURL } = require('url');
 const os = require('os');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -9,7 +9,7 @@ const { MediaBridge } = require('./media');
 const { getLyrics } = require('./lyrics');
 const launcher = require('./launcher');
 const { NtfyClient, publish, isValidTopic } = require('./ntfy');
-const { checkUpdate, isValidRepo, normRepo, fetchBuf, installUpdate, MAX_ZIP } = require('./updater');
+const { checkUpdate, isValidRepo, normRepo, fetchBuf, installUpdate, prepareInstaller, buildApplyScript, MAX_ZIP, MAX_EXE } = require('./updater');
 const DEFAULT_UPDATE_REPO = 'KobaraKun/Boya-PC';
 const { LinkServer, newKey, parseKey, pairPayload, lanHosts, DEFAULT_PORT: LINK_PORT } = require('./link');
 const crypto = require('crypto');
@@ -487,26 +487,49 @@ function hasBattery() { // solo se consulta una vez: los PC de sobremesa no tien
 
 let lastUpdate = null, seenUpdate = '', updating = false;
 const upT = (c, es, en) => (c.lang === 'en' ? en : es);
-// Descarga la versión nueva, comprueba su huella, la instala y reinicia Boya. Solo con Boya sin empaquetar (carpeta + electron).
+const canInstall = r => !!(r && r.ok && r.newer && (app.isPackaged ? (process.platform === 'win32' && r.exeUrl && r.exeShaUrl) : (r.zipUrl && r.shaUrl)));
+const updDir = () => path.join(app.getPath('userData'), 'update');
+// Evita repetir sin parar una instalación que falla: la misma versión no se reintenta sola antes de 12 horas.
+function recentlyTried(ver) {
+  try { const [v, t] = fs.readFileSync(path.join(updDir(), 'last-attempt.txt'), 'utf8').split('|'); return v === ver && Date.now() - Number(t) < 12 * 3600e3; } catch { return false; }
+}
+function markTried(ver) { try { fs.mkdirSync(updDir(), { recursive: true }); fs.writeFileSync(path.join(updDir(), 'last-attempt.txt'), ver + '|' + Date.now()); } catch {} }
+
+// Instala la versión nueva y reinicia Boya.
+//  · Boya abierta desde una carpeta con electron: descarga el zip, comprueba su huella, copia de seguridad, instala y reinicia.
+//  · Boya instalada con el instalador de Windows: descarga el instalador, comprueba su huella y lo ejecuta en silencio al cerrarse.
 async function installLatest(r, c) {
   if (updating) return { ok: false, error: 'busy' };
-  if (app.isPackaged) return { ok: false, error: 'packaged' };
-  if (!r || !r.ok || !r.newer || !r.zipUrl || !r.shaUrl) return { ok: false, error: 'assets' };
+  if (!canInstall(r)) return { ok: false, error: 'assets' };
   updating = true;
+  markTried(r.latest);
   send('toast', { title: upT(c, 'Actualizando Boya', 'Updating Boya'), text: upT(c, `Descargando la ${r.latest}…`, `Downloading ${r.latest}…`), icon: '⬇', ms: 5000 });
   try {
+    if (app.isPackaged) {
+      const [exe, shaText] = await Promise.all([fetchBuf(r.exeUrl, { maxBytes: MAX_EXE }), fetchBuf(r.exeShaUrl, { maxBytes: 4096 }).then(b => b.toString('utf8'))]);
+      const dir = updDir();
+      const installer = prepareInstaller({ exe, shaText, version: r.latest, dir });
+      const script = path.join(dir, 'aplicar-actualizacion.cmd');
+      fs.writeFileSync(script, buildApplyScript({ installer, boyaExe: process.execPath, logFile: path.join(dir, 'actualizacion.log') }));
+      send('toast', { title: upT(c, `Boya ${r.latest} lista`, `Boya ${r.latest} ready`), text: upT(c, 'Se instala y se reinicia sola…', 'Installing and restarting…'), icon: '✔', ms: 4000 });
+      setTimeout(() => {
+        try { spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch {}
+        app.quit();
+      }, 3000);
+      return { ok: true, version: r.latest };
+    }
     const [zip, shaText] = await Promise.all([fetchBuf(r.zipUrl, { maxBytes: MAX_ZIP }), fetchBuf(r.shaUrl, { maxBytes: 4096 }).then(b => b.toString('utf8'))]);
     // Windows no deja sustituir un script que PowerShell tiene abierto: se para el puente un momento.
     try { bridge.stop(); } catch {}
     await new Promise(r2 => setTimeout(r2, 900));
-    const res = installUpdate({ zip, shaText, expectVersion: r.latest, currentVersion: app.getVersion(), appDir: app.getAppPath(), workDir: path.join(app.getPath('userData'), 'update') });
+    const res = installUpdate({ zip, shaText, expectVersion: r.latest, currentVersion: app.getVersion(), appDir: app.getAppPath(), workDir: updDir() });
     if (!res.ok) throw new Error(res.error);
     send('toast', { title: upT(c, `Boya ${r.latest} instalada`, `Boya ${r.latest} installed`), text: upT(c, 'Reiniciando…', 'Restarting…'), icon: '✔', ms: 4000 });
     setTimeout(() => { app.relaunch({ args: [app.getAppPath()] }); app.quit(); }, 3500);
     return { ok: true, version: r.latest };      // `updating` se queda activo: no se instala nada más antes de reiniciar
   } catch (e) {
     updating = false;
-    try { bridge.start(); } catch {}
+    if (!app.isPackaged) { try { bridge.start(); } catch {} }
     const msg = String((e && e.message) || e).slice(0, 120);
     send('toast', { title: upT(c, 'No se pudo actualizar Boya', 'Could not update Boya'), text: msg, icon: '⚠', ms: 9000 });
     return { ok: false, error: msg };
@@ -517,10 +540,11 @@ async function runUpdateCheck(manual) {
   if (!c.updateRepo) return { ok: false, error: 'repo' };
   const r = await checkUpdate(c.updateRepo, app.getVersion());
   if (r.ok) {
+    r.canInstall = canInstall(r);
     lastUpdate = r;
     if (r.newer && !manual && seenUpdate !== r.latest) {
       seenUpdate = r.latest;
-      if (c.updateAuto && !app.isPackaged && r.zipUrl && r.shaUrl) { installLatest(r, c); return r; }
+      if (c.updateAuto && r.canInstall && !recentlyTried(r.latest)) { installLatest(r, c); return r; }
       send('toast', { title: upT(c, `Boya ${r.latest} disponible`, `Boya ${r.latest} available`), text: upT(c, 'Abre Ajustes → Actualizaciones para instalarla', 'Open Settings → Updates to install it'), icon: '⬆', ms: 8000 });
     }
   }
@@ -574,7 +598,7 @@ function registerIpcExtras() {
     if (lastUpdate && lastUpdate.ok && lastUpdate.url.startsWith('https://github.com/')) { shell.openExternal(lastUpdate.url); return true; }
     return false;
   });
-  ipcHandle('settings-get', () => ({ settings: settings(), bridge: lastBridge }));
+  ipcHandle('settings-get', () => ({ settings: settings(), bridge: lastBridge, packaged: app.isPackaged }));
   ipcHandle('settings-set', (_e, p) => applySettings(p));
 
   ipcHandle('settings-export', async () => {

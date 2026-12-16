@@ -1177,16 +1177,16 @@
       const r = await api.updateCheck();
       S.upd = !r.ok ? (r.error === 'repo' ? 'Escribe un repositorio válido, por ejemplo usuario/boya.' : r.error === 'HTTP 404' ? 'No encuentro ninguna versión publicada. Si el repositorio es privado, hazlo público.' : 'No se pudo comprobar (' + r.error + ').')
         : r.newer ? 'Hay una versión nueva: ' + r.latest + ' (tienes la ' + r.current + ').' : 'Estás al día (' + r.current + ').';
-      uMsg.textContent = S.upd; S.updNewer = !!(r.ok && r.newer); S.updCanInstall = !!(r.ok && r.newer && r.zipUrl && r.shaUrl); i18n(uMsg); renderSettings();
+      uMsg.textContent = S.upd; S.updNewer = !!(r.ok && r.newer); S.updCanInstall = !!(r.ok && r.canInstall); i18n(uMsg); renderSettings();
     }));
     if (S.updCanInstall) uAct.append(pill('Instalar ahora', async () => {
       uMsg.textContent = 'Descargando e instalando…'; i18n(uMsg);
       const r = await api.updateInstall();
-      S.upd = r && r.ok ? 'Instalada. Boya se reinicia en unos segundos.' : 'No se pudo instalar: ' + ((r && r.error) === 'packaged' ? 'esta Boya es el programa instalado; descarga el instalador.' : (r && r.error) || '');
+      S.upd = r && r.ok ? 'Instalada. Boya se reinicia en unos segundos.' : 'No se pudo instalar: ' + ((r && r.error) === 'assets' ? 'esta versión no trae lo necesario para instalarse sola.' : (r && r.error) || '');
       uMsg.textContent = S.upd; i18n(uMsg);
     }));
     if (S.updNewer) uAct.append(pill('Abrir descarga', () => api.updateOpen()));
-    setList.append(uAct, uMsg, el('div', 'set-note', 'Descarga el zip de la última versión de tu repositorio de GitHub, comprueba su huella SHA-256, guarda una copia de lo que cambia y reinicia Boya. Solo se instalan versiones de ese repositorio: protege tu cuenta de GitHub con verificación en dos pasos.'));
+    setList.append(uAct, uMsg, el('div', 'set-note', 'Descarga la última versión de tu repositorio de GitHub (el zip, o el instalador si Boya está instalada), comprueba su huella SHA-256 y reinicia Boya. Solo se instalan versiones de ese repositorio: protege tu cuenta de GitHub con verificación en dos pasos.'));
 
     group('Copia de seguridad');
     const act = el('div', 'set-actions');

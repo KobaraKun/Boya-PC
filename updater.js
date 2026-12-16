@@ -67,13 +67,14 @@ async function checkUpdate(repo, current, opts = {}) {
       const u = a && typeof a.browser_download_url === 'string' ? a.browser_download_url : '';
       return u.startsWith(dlBase) ? u : '';
     };
-    return { ok: true, current, latest, url: page, newer: isNewer(latest, current), zipUrl: find(`Boya-${latest}.zip`), shaUrl: find(`Boya-${latest}.zip.sha256`) };
+    return { ok: true, current, latest, url: page, newer: isNewer(latest, current), zipUrl: find(`Boya-${latest}.zip`), shaUrl: find(`Boya-${latest}.zip.sha256`), exeUrl: find(`Boya-instalador-${latest}.exe`), exeShaUrl: find(`Boya-instalador-${latest}.exe.sha256`) };
   } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 80) }; }
 }
 
 // ---------- descarga ----------
 const HOST_OK = h => h === 'github.com' || h === 'api.github.com' || h.endsWith('.githubusercontent.com');
 const MAX_ZIP = 40 * 1024 * 1024;
+const MAX_EXE = 220 * 1024 * 1024;
 
 // Descarga a memoria siguiendo redirecciones, solo por https y solo a servidores de GitHub.
 function fetchBuf(url, o = {}) {
@@ -235,4 +236,29 @@ function installUpdate({ zip, shaText, expectVersion, currentVersion, appDir, wo
   } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 160) }; }
 }
 
-module.exports = { checkUpdate, isValidRepo, normRepo, isNewer, parseVer, fetchBuf, readZip, extractZip, installUpdate, safeRel, MAX_ZIP };
+// ---------- instalador .exe (Boya instalada con el instalador de Windows) ----------
+// Comprueba la huella y que sea un ejecutable de Windows, y lo guarda en la carpeta de actualizaciones de Boya.
+function prepareInstaller({ exe, shaText, version, dir }) {
+  const m = /^\s*([0-9a-f]{64})\b/i.exec(String(shaText || ''));
+  if (!m) throw new Error('la huella SHA-256 de la release no es válida');
+  if (!parseVer(version)) throw new Error('versión no válida');
+  if (exe.length < 1e6 || exe[0] !== 0x4d || exe[1] !== 0x5a) throw new Error('el instalador descargado no es un programa de Windows');
+  if (crypto.createHash('sha256').update(exe).digest('hex') !== m[1].toLowerCase()) throw new Error('la huella no coincide: la descarga está dañada o alterada');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) if (/^Boya-instalador-.*\.exe$/.test(f)) rmrf(path.join(dir, f));
+  const file = path.join(dir, `Boya-instalador-${version}.exe`);
+  fs.writeFileSync(file, exe);
+  return file;
+}
+
+// Script de Windows que espera a que Boya se cierre, ejecuta el instalador en silencio (sin permisos de administrador: es por usuario)
+// y vuelve a abrir Boya. Se niega a trabajar con rutas que tengan caracteres que cmd interpretaría.
+function buildApplyScript({ installer, boyaExe, logFile }) {
+  for (const p of [installer, boyaExe, logFile]) if (typeof p !== 'string' || /[%^&!"<>|\r\n]/.test(p)) throw new Error('la ruta tiene caracteres que no se pueden usar en el script de actualización');
+  return ['@echo off', 'ping -n 4 127.0.0.1 >nul',
+    `start /wait "" "${installer}" /S --updated --force-run`,
+    `echo %date% %time% instalador terminado con codigo %errorlevel% >> "${logFile}"`,
+    `start "" "${boyaExe}"`, ''].join('\r\n');
+}
+
+module.exports = { prepareInstaller, buildApplyScript, MAX_EXE, checkUpdate, isValidRepo, normRepo, isNewer, parseVer, fetchBuf, readZip, extractZip, installUpdate, safeRel, MAX_ZIP };
