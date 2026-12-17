@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.12.1 — ajustes desplegables
+- Cada grupo de Ajustes (Aspecto, Dock, Boya Móvil, Actualizaciones…) es ahora un desplegable. Al abrir los ajustes solo está abierto «Aspecto»; Boya recuerda los que abras mientras esté en marcha, y se manejan también con el teclado (Intro o espacio).
+
 ## 0.12.0 — vistas previas, cristal y conexión desde la zona Wi-Fi del móvil
 - **Vista previa de ventanas** en el dock: al pasar el ratón por una app abierta aparecen miniaturas de sus ventanas con el título. Clic para traerla, × para cerrarla. Las ventanas minimizadas no se pueden capturar y salen como «Minimizada». Se desactiva en Ajustes → Dock. (Algunas ventanas con aceleración por GPU pueden salir en negro: es una limitación de Windows.)
 - **Cristal**: el tema «Translúcido» gana brillo de vidrio (reflejo arriba, canto de luz y un toque del color de acento) en la isla, el dock y las vistas previas. Solo puede ser translúcido sobre sí mismo: Windows no deja desenfocar lo que hay detrás de una ventana con esquinas redondeadas.

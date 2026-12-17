@@ -991,7 +991,7 @@
     S.repaintSettings = false;
     const y = setList.scrollTop;
     setList.textContent = '';
-    const group = t => setList.append(el('div', 'set-group', t));
+    const group = t => { const g = el('div', 'set-group', t); g.dataset.key = t; setList.append(g); };
 
     group('Aspecto');
     setList.append(row('Tema', seg([['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Contraste', 'contrast']],
@@ -1284,8 +1284,29 @@
       pill('Copiar diagnóstico', async () => { api.copy(await api.bridgeDiag()); sayS('Diagnóstico copiado: pégalo donde lo necesites.'); }));
     setList.append(row('Estado', st), bAct);
 
+    foldGroups();
     setList.scrollTop = y;
     i18n(setList);
+  }
+  // Cada grupo de ajustes es un desplegable (la lista era enorme). Recuerda cuáles están abiertos mientras Boya está en marcha.
+  function foldGroups() {
+    const open = S.openGroups || (S.openGroups = new Set(['Aspecto']));
+    let body = null;
+    for (const k of [...setList.children]) {
+      if (k.classList.contains('set-group')) {
+        const key = k.dataset.key, isOpen = open.has(key);
+        k.classList.add('set-fold'); k.setAttribute('role', 'button'); k.tabIndex = 0; k.setAttribute('aria-expanded', String(isOpen));
+        body = el('div', 'set-body'); body.hidden = !isOpen; k.after(body);
+        const toggle = (h, b) => () => {
+          const now = h.getAttribute('aria-expanded') !== 'true';
+          h.setAttribute('aria-expanded', String(now)); b.hidden = !now;
+          if (now) open.add(key); else open.delete(key);
+        };
+        const t = toggle(k, body);
+        k.addEventListener('click', t);
+        k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } });
+      } else if (body && k !== body) body.append(k);
+    }
   }
   async function openSettings() {
     try {
