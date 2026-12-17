@@ -133,8 +133,15 @@
 
   /* ---------- modos ---------- */
   function setMode(m) { island.dataset.mode = m; syncHooks(); }
-  function setPanel(p) {
+  function setPanel(p, dir) {
+    const prev = island.dataset.panel;
     island.dataset.panel = p;
+    if (prev !== p && island.dataset.mode === 'expanded') {
+      const ord = [...document.querySelectorAll('.tabs button')].map(b => b.dataset.panel);
+      const d = dir || (ord.indexOf(p) >= ord.indexOf(prev) ? 1 : -1);
+      const pe = document.querySelector('.panel.' + p);
+      if (pe) { pe.style.setProperty('--dx', (d > 0 ? 30 : -30) + 'px'); pe.classList.remove('in'); void pe.offsetWidth; pe.classList.add('in'); }
+    }
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.panel === p));
     syncHooks();
     if (p === 'launcher') openLauncher();
@@ -197,6 +204,44 @@
     flashOverlay('vol');
   }, { passive: false });
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setPanel(b.dataset.panel)));
+
+  /* ---------- cambiar de pestaña deslizando ---------- */
+  function stepPanel(d) {
+    const t = [...document.querySelectorAll('.tabs button')].filter(b => !b.classList.contains('off') && getComputedStyle(b).display !== 'none').map(b => b.dataset.panel);
+    const i = t.indexOf(island.dataset.panel);
+    if (i < 0) return false;
+    const n = Math.max(0, Math.min(t.length - 1, i + d));
+    if (n === i) return false;
+    setPanel(t[n], d); return true;
+  }
+  {
+    // rueda sobre la barra de pestañas, o desplazamiento horizontal (touchpad) sobre cualquier panel
+    let acc = 0, last = 0, cool = 0;
+    island.addEventListener('wheel', e => {
+      if (island.dataset.mode !== 'expanded') return;
+      const onTabs = !!e.target.closest('.tabs');
+      const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.5;
+      if ((!onTabs && !horiz) || e.target.closest('input, textarea, select')) return;
+      e.preventDefault();
+      const now = performance.now(), d = horiz ? e.deltaX : e.deltaY;
+      if (now - last > 250) acc = 0;
+      last = now; acc += d;
+      if (Math.abs(acc) >= 40 && now - cool > 300) { cool = now; const s = acc > 0 ? 1 : -1; acc = 0; stepPanel(s); }
+    }, { passive: false });
+    // arrastrar con el ratón (o el dedo) sobre la barra de pestañas
+    const bar = document.querySelector('.tabs');
+    let td = null, dragged = false;
+    bar.addEventListener('pointerdown', e => { if (e.button === 0) td = { x: e.clientX, last: e.clientX, id: e.pointerId, moved: false }; });
+    bar.addEventListener('pointermove', e => {
+      if (!td) return;
+      if (Math.abs(e.clientX - td.x) > 8) td.moved = true;
+      const dx = e.clientX - td.last;
+      if (td.moved && Math.abs(dx) >= 44) { stepPanel(dx < 0 ? 1 : -1); td.last = e.clientX; try { bar.setPointerCapture(td.id); } catch {} }
+    });
+    const endDrag = () => { if (td && td.moved) { dragged = true; setTimeout(() => { dragged = false; }, 60); } td = null; };
+    bar.addEventListener('pointerup', endDrag); bar.addEventListener('pointercancel', endDrag);
+    bar.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
 
   /* ---------- controles musica ---------- */
   $('#bPlay').addEventListener('click', () => api.cmd('playpause'));
@@ -1050,6 +1095,11 @@
     setList.append(row('Barra al cambiar el volumen', sw(ST.showVolume !== false, v => save({ showVolume: v }))));
     setList.append(row('Barra al cambiar el brillo', sw(ST.showBright !== false, v => save({ showBright: v }))));
     setList.append(el('div', 'set-note', 'Con «Nunca» la isla se cierra con el atajo (Ctrl+Alt+T por defecto) o desde la bandeja. La batería solo sale en portátiles.'));
+
+    group('Dock');
+    setList.append(row('Dock (apps fijadas)', seg([['No', 'off'], ['Auto-ocultar', 'auto'], ['Siempre', 'always']], ST.dock || 'auto', v => save({ dock: v }))));
+    setList.append(row('Tamaño del dock', seg([['Pequeño', 'small'], ['Normal', 'normal'], ['Grande', 'large']], ST.dockSize || 'normal', v => save({ dockSize: v }))));
+    setList.append(el('div', 'set-note', 'El dock sale abajo, sobre la barra de Windows (que no se toca). Con «Auto-ocultar» aparece al llevar el ratón al borde inferior. Muestra las mismas apps que el Lanzador: añade con «+», reordena arrastrando y quita con clic derecho.'));
 
     group('Avisos y sistema');
     setList.append(row('Duración de los avisos', seg([['2 s', 2000], ['3,5 s', 3500], ['6 s', 6000], ['10 s', 10000], ['Hasta clic', 0]], ST.toastMs, v => save({ toastMs: v }))));

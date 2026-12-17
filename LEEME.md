@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.10.0 — animaciones de muelle, deslizar entre pestañas y dock
+- **Animaciones de muelle**: la isla se abre con un pequeño rebote y se cierra suave; los paneles entran deslizándose y los botones de las pestañas se hunden al pulsar. Se respetan los ajustes «Rápidas» y «Ninguna».
+- **Deslizar para cambiar de pestaña**: con la isla abierta, desplazamiento horizontal del touchpad sobre cualquier panel, rueda del ratón sobre la barra de pestañas, o arrastrar el ratón sobre esa barra. Se saltan las pestañas ocultas.
+- **Dock** (nuevo): una barra abajo, sobre la barra de Windows (que no se toca), con las mismas apps que tu Lanzador. Zoom al acercar el ratón, clic para abrir, arrastrar para reordenar, clic derecho para abrir, mostrar en la carpeta o quitar, y «+» para añadir. Ajustes → Dock: No, Auto-ocultar (aparece al llevar el ratón al borde inferior; por defecto) o Siempre, y tres tamaños. Los iconos son los que da Windows (32 px), así que al hacer zoom pueden verse algo suaves. Todavía no muestra qué apps están abiertas.
+
 ## 0.9.4 — batería del móvil en la isla
 - Con la música en pausa, la isla compacta muestra también la batería del móvil (`📱 80%`, con ⚡ si está cargando y en rojo si baja del 15 %). Hace falta Boya Móvil 1.1 conectado.
 - Se cambia en Ajustes → «Batería del móvil»: No, En pausa (por defecto) o Siempre.

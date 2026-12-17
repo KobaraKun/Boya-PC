@@ -106,7 +106,65 @@ function createWindow() {
     if (++uiCrashes <= 3 && win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 1000);
   });
   win.webContents.on('did-finish-load', () => { setTimeout(() => { uiCrashes = 0; }, 60000); });
-  screen.on('display-metrics-changed', () => win && place());
+  screen.on('display-metrics-changed', () => { if (win) place(); placeDock(); });
+}
+
+// ---- dock (ventana propia abajo, con las apps fijadas del Lanzador) ----
+let dockWin = null;
+let pushDock = () => {};
+const DOCK_H = 150;
+const DOCK_URL = pathToFileURL(path.join(__dirname, 'renderer', 'dock.html')).href;
+const dockTrusted = e => {
+  try { return !!dockWin && !dockWin.isDestroyed() && e.sender === dockWin.webContents && String((e.senderFrame && e.senderFrame.url) || '').startsWith(DOCK_URL); }
+  catch { return false; }
+};
+function dockDisplay() {
+  const c = readCfg(), primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter(d => d.id !== primary.id);
+  return c.display >= 1 && others[c.display - 1] ? others[c.display - 1] : primary;
+}
+function placeDock() {
+  if (!dockWin || dockWin.isDestroyed()) return;
+  const wa = dockDisplay().workArea; // por encima de la barra de tareas de Windows
+  dockWin.setBounds({ x: wa.x, y: wa.y + wa.height - DOCK_H, width: wa.width, height: DOCK_H });
+}
+function dockCfg() {
+  const s = settings();
+  return { theme: s.theme, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, lang: s.lang };
+}
+let dockTimer = null;
+function createDock() {
+  if (dockWin && !dockWin.isDestroyed()) return;
+  dockWin = new BrowserWindow({
+    width: 800, height: DOCK_H, frame: false, transparent: true, resizable: false, movable: false,
+    skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false, show: false,
+    webPreferences: { preload: path.join(__dirname, 'dock-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false }
+  });
+  const w = dockWin;
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.setIgnoreMouseEvents(true, { forward: true });
+  w.loadFile(path.join(__dirname, 'renderer', 'dock.html'));
+  placeDock();
+  w.webContents.once('did-finish-load', () => { placeDock(); pushDock(); try { w.showInactive(); w.setSkipTaskbar(true); } catch {} });
+  w.on('closed', () => { if (dockWin === w) dockWin = null; });
+  w.webContents.on('render-process-gone', () => { setTimeout(() => { try { if (!w.isDestroyed()) w.webContents.reload(); } catch {} }, 1000); });
+  // posición del ratón respecto a la ventana: el dock se muestra/oculta y hace zoom con ella (la ventana deja pasar los clics)
+  clearInterval(dockTimer);
+  let tick = 0;
+  dockTimer = setInterval(() => {
+    if (!dockWin || dockWin.isDestroyed() || !dockWin.isVisible()) return;
+    const p = screen.getCursorScreenPoint(), b = dockWin.getBounds();
+    dockWin.webContents.send('dock-cursor', { x: p.x - b.x, y: p.y - b.y });
+    if (++tick % 40 === 0) { try { dockWin.moveTop(); } catch {} }
+  }, 60);
+  dockTimer.unref();
+}
+function applyDock() {
+  const mode = settings().dock;
+  if (mode === 'off') { clearInterval(dockTimer); if (dockWin && !dockWin.isDestroyed()) dockWin.close(); dockWin = null; return; }
+  createDock(); placeDock(); pushDock();
 }
 
 // ---- ajustes ----
@@ -179,6 +237,8 @@ function settings() {
     collapseMs: Number.isInteger(c.collapseMs) && c.collapseMs >= 0 && c.collapseMs <= 60000 ? c.collapseMs : 2000,
     compactBattery: ['off', 'idle', 'always'].includes(c.compactBattery) ? c.compactBattery : 'off',
     phoneBattery: ['off', 'idle', 'always'].includes(c.phoneBattery) ? c.phoneBattery : 'idle',
+    dock: ['off', 'auto', 'always'].includes(c.dock) ? c.dock : 'auto',
+    dockSize: ['small', 'normal', 'large'].includes(c.dockSize) ? c.dockSize : 'normal',
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -237,6 +297,8 @@ function cleanPatch(p) {
   if (Number.isInteger(p.collapseMs) && p.collapseMs >= 0 && p.collapseMs <= 60000) o.collapseMs = p.collapseMs;
   if (['off', 'idle', 'always'].includes(p.compactBattery)) o.compactBattery = p.compactBattery;
   if (['off', 'idle', 'always'].includes(p.phoneBattery)) o.phoneBattery = p.phoneBattery;
+  if (['off', 'auto', 'always'].includes(p.dock)) o.dock = p.dock;
+  if (['small', 'normal', 'large'].includes(p.dockSize)) o.dockSize = p.dockSize;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -301,11 +363,11 @@ function applySettings(raw) {
     }
   }
   if (patch.autostart !== undefined) applyAutostart(patch.autostart);
-  place(); sendConfig(); rebuildMenu();
+  place(); applyDock(); sendConfig(); rebuildMenu();
   return { settings: settings() };
 }
 
-function sendConfig() { send('config', settings()); }
+function sendConfig() { send('config', settings()); pushDock(); }
 
 // API local para avisos: POST http://127.0.0.1:47821/notify  (cabecera X-Boya: 1; X-Islet sigue valiendo)
 function startNotifyServer() {
@@ -674,6 +736,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
+  applyDock();
   if (!app.isPackaged) {
     try { fs.writeFileSync(path.join(__dirname, 'electron-path.txt'), process.execPath); } catch {}
   }
@@ -754,7 +817,7 @@ app.whenReady().then(() => {
   const favs = () => (Array.isArray(readCfg().favorites) ? readCfg().favorites : []);
   const withIcons = list => Promise.all(list.map(async f => ({ ...f, icon: await iconOf(f.path) })));
   ipcHandle('launcher-get', async () => { refreshIndex(); return withIcons(favs()); });
-  ipcHandle('launcher-add', async (_e, kind) => {
+  const addFavs = async kind => {
     const r = await dialog.showOpenDialog(kind === 'folder'
       ? { properties: ['openDirectory', 'multiSelections'] }
       : { properties: ['openFile', 'multiSelections'], filters: [
@@ -766,12 +829,55 @@ app.whenReady().then(() => {
       if (!list.some(f => f.path === p)) list.push({ name: path.basename(p).replace(/\.(exe|lnk|url|bat|cmd)$/i, ''), path: p });
     }
     writeCfg({ ...readCfg(), favorites: list });
+    pushDock();
     return withIcons(list);
-  });
+  };
+  ipcHandle('launcher-add', (_e, kind) => addFavs(kind));
   ipcHandle('launcher-remove', async (_e, p) => {
     const list = favs().filter(f => f.path !== p);
     writeCfg({ ...readCfg(), favorites: list });
+    pushDock();
     return withIcons(list);
+  });
+  // ---- dock: usa los mismos favoritos que el Lanzador ----
+  pushDock = async () => {
+    if (!dockWin || dockWin.isDestroyed()) return;
+    try { const items = await withIcons(favs()); if (dockWin && !dockWin.isDestroyed()) dockWin.webContents.send('dock-data', { cfg: dockCfg(), items }); } catch {}
+  };
+  const dockOn = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (dockTrusted(e)) fn(e, ...a); });
+  ipcMain.handle('dock-get', async e => {
+    if (!dockTrusted(e)) throw new Error('No autorizado');
+    return { cfg: dockCfg(), items: await withIcons(favs()) };
+  });
+  dockOn('dock-ignore', (_e, v) => { if (dockWin && !dockWin.isDestroyed()) dockWin.setIgnoreMouseEvents(!!v, { forward: true }); });
+  dockOn('dock-launch', (_e, p) => {
+    if (typeof p === 'string' && favs().some(f => f.path === p)) shell.openPath(p).then(err => { if (err) console.error('No se pudo abrir:', err); });
+  });
+  dockOn('dock-add', () => { addFavs('file'); });
+  dockOn('dock-reorder', (_e, paths) => {
+    const cur = favs();
+    if (!Array.isArray(paths) || paths.length !== cur.length) return;
+    const byPath = new Map(cur.map(f => [f.path, f])), out = [];
+    for (const p of paths) { if (typeof p !== 'string' || !byPath.has(p)) return; out.push(byPath.get(p)); byPath.delete(p); }
+    writeCfg({ ...readCfg(), favorites: out });
+    pushDock();
+  });
+  dockOn('dock-menu', (_e, p) => {
+    const en = settings().lang === 'en';
+    const item = typeof p === 'string' ? favs().find(f => f.path === p) : null;
+    const tpl = item ? [
+      { label: en ? 'Open' : 'Abrir', click: () => { shell.openPath(item.path).then(err => { if (err) console.error('No se pudo abrir:', err); }); } },
+      { label: en ? 'Show in folder' : 'Mostrar en la carpeta', click: () => { try { shell.showItemInFolder(item.path); } catch {} } },
+      { type: 'separator' },
+      { label: en ? 'Remove from dock' : 'Quitar del dock', click: () => { writeCfg({ ...readCfg(), favorites: favs().filter(f => f.path !== item.path) }); pushDock(); } }
+    ] : [
+      { label: en ? 'Add app…' : 'Añadir aplicación…', click: () => { addFavs('file'); } },
+      { label: en ? 'Add folder…' : 'Añadir carpeta…', click: () => { addFavs('folder'); } },
+      { type: 'separator' },
+      { label: en ? 'Turn dock off (back on in Settings)' : 'Desactivar el dock (se vuelve a activar en Ajustes)', click: () => { applySettings({ dock: 'off' }); } }
+    ];
+    if (!dockWin || dockWin.isDestroyed()) return;
+    Menu.buildFromTemplate(tpl).popup({ window: dockWin, callback: () => { if (dockWin && !dockWin.isDestroyed()) dockWin.webContents.send('dock-menu-closed'); } });
   });
   ipcHandle('launcher-search', async (_e, q) => { await refreshIndex(); return launcher.search(appIndex, q); });
   ipcHandle('icon', (_e, p) => { p = String(p); return path.isAbsolute(p) && fs.existsSync(p) ? iconOf(p) : ''; });
