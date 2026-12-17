@@ -1099,7 +1099,12 @@
     group('Dock');
     setList.append(row('Dock (apps fijadas)', seg([['No', 'off'], ['Auto-ocultar', 'auto'], ['Siempre', 'always']], ST.dock || 'auto', v => save({ dock: v }))));
     setList.append(row('Tamaño del dock', seg([['Pequeño', 'small'], ['Normal', 'normal'], ['Grande', 'large']], ST.dockSize || 'normal', v => save({ dockSize: v }))));
-    setList.append(el('div', 'set-note', 'El dock sale abajo, sobre la barra de Windows (que no se toca). Con «Auto-ocultar» aparece al llevar el ratón al borde inferior. Muestra las mismas apps que el Lanzador: añade con «+», reordena arrastrando y quita con clic derecho.'));
+    setList.append(row('Mostrar las apps abiertas', sw(ST.dockRunning !== false, v => save({ dockRunning: v }))));
+    if ((ST.displays || 1) > 1) {
+      setList.append(row('Dock en las otras pantallas', sw(ST.dockScreens !== 'main', v => save({ dockScreens: v ? 'all' : 'main' }))));
+      if (ST.dockScreens !== 'main') setList.append(row('En las otras pantallas mostrar', seg([['Solo apps de esa pantalla', 'local'], ['Todas las del dock', 'all']], ST.dockOther || 'local', v => save({ dockOther: v }))));
+    }
+    setList.append(el('div', 'set-note', 'El dock sale abajo, sobre la barra de Windows (que no se toca). Con «Auto-ocultar» aparece al llevar el ratón al borde inferior. Muestra las mismas apps que el Lanzador y, debajo de cada una, puntos por cada ventana abierta (clic: abrir, traer o minimizar). Añade con «+», reordena arrastrando y usa el clic derecho para ver ventanas, cerrar o quitar.'));
 
     group('Avisos y sistema');
     setList.append(row('Duración de los avisos', seg([['2 s', 2000], ['3,5 s', 3500], ['6 s', 6000], ['10 s', 10000], ['Hasta clic', 0]], ST.toastMs, v => save({ toastMs: v }))));

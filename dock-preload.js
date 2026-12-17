@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('dock', {
   onCursor: cb => ipcRenderer.on('dock-cursor', (_e, d) => cb(d)),
   onMenuClosed: cb => ipcRenderer.on('dock-menu-closed', () => cb()),
   ignore: v => ipcRenderer.send('dock-ignore', !!v),
-  launch: p => ipcRenderer.send('dock-launch', p),
+  click: k => ipcRenderer.send('dock-click', k),
   reorder: list => ipcRenderer.send('dock-reorder', list),
   menu: p => ipcRenderer.send('dock-menu', p),
   add: () => ipcRenderer.send('dock-add')

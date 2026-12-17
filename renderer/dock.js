@@ -9,7 +9,7 @@
   const ACCENTS = { violet: '#7c5cff', blue: '#3b82f6', green: '#22c55e', pink: '#ec4899', orange: '#f59e0b', red: '#ef4444' };
   const MAXS = 1.55, GAP = 8;
   const S = { cfg: { dock: 'auto', dockSize: 'normal', anim: 'normal' }, shown: false, hover: false, menu: false, drag: null, press: null,
-    pos: { x: -1, y: -1 }, lastIn: 0, ign: true, size: 48, pending: null, tail: null };
+    pos: { x: -1, y: -1 }, lastIn: 0, ign: true, size: 48, pending: null };
   const els = []; // { el, path, name, s, v }
 
   /* ---------- tema ---------- */
@@ -33,28 +33,62 @@
 
   /* ---------- pintar ---------- */
   const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
-  function render(items) {
-    itemsEl.textContent = ''; els.length = 0;
+  S.sepA = mk('div', 'd-sep'); S.sepB = mk('div', 'd-sep');
+  S.addBtn = mk('button', 'd-add'); S.addBtn.setAttribute('aria-label', 'Añadir');
+  S.addBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  S.addBtn.addEventListener('click', () => api.add());
+  function makeEl(it) {
+    const b = mk('button', 'd-item');
+    const e = { el: b, key: it.key, name: it.name, pinned: !!it.pinned, nwins: 0, sig: '', icon: null, s: 1, v: 0 };
+    return e;
+  }
+  function paintIcon(e, it) {
+    const ico = it.icon && /^data:image\//.test(it.icon) ? it.icon : '';
+    if (e.icon === ico && e.el.firstChild) return;
+    e.icon = ico; e.el.querySelector('img, .d-fb') && e.el.querySelector('img, .d-fb').remove();
+    if (ico) { const i = mk('img'); i.src = ico; i.alt = ''; i.draggable = false; e.el.prepend(i); }
+    else { const f = mk('div', 'd-fb'); f.textContent = (it.name || '?').trim().charAt(0).toUpperCase(); e.el.prepend(f); }
+  }
+  function paintState(e, it) {
+    const ws = Array.isArray(it.wins) ? it.wins : [];
+    e.name = it.name; e.pinned = !!it.pinned; e.nwins = ws.length;
+    e.el.setAttribute('aria-label', it.name);
+    const active = ws.some(w => w.fg), allMin = ws.length > 0 && ws.every(w => w.min);
+    const sig = ws.length + '|' + active + '|' + allMin;
+    if (sig === e.sig) return;
+    e.sig = sig;
+    e.el.classList.toggle('run', ws.length > 0); e.el.classList.toggle('active', active); e.el.classList.toggle('allmin', allMin);
+    let dots = e.el.querySelector('.d-dots');
+    if (!ws.length) { if (dots) dots.remove(); return; }
+    if (!dots) { dots = mk('div', 'd-dots'); e.el.append(dots); }
+    dots.textContent = '';
+    for (let k = 0; k < Math.min(ws.length, 3); k++) dots.append(mk('i'));
+  }
+  function sync(items) {
+    const old = new Map(els.map(e => [e.key, e])), next = [];
     for (const it of items) {
-      const b = mk('button', 'd-item'); b.setAttribute('aria-label', it.name);
-      if (it.icon && /^data:image\//.test(it.icon)) { const i = mk('img'); i.src = it.icon; i.alt = ''; i.draggable = false; b.append(i); }
-      else { const f = mk('div', 'd-fb'); f.textContent = (it.name || '?').trim().charAt(0).toUpperCase(); b.append(f); }
-      itemsEl.append(b);
-      els.push({ el: b, path: it.path, name: it.name, s: 1, v: 0 });
+      let e = old.get(it.key);
+      if (e) old.delete(it.key); else e = makeEl(it);
+      paintIcon(e, it); paintState(e, it);
+      next.push(e);
     }
-    if (items.length) { S.tail = mk('div', 'd-sep'); itemsEl.append(S.tail); }
-    const add = mk('button', 'd-add'); add.setAttribute('aria-label', 'Añadir');
-    add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-    add.addEventListener('click', () => api.add());
-    itemsEl.append(add);
-    if (!S.tail) S.tail = add;
+    for (const e of old.values()) e.el.remove();
+    els.length = 0; els.push(...next);
+    const pinned = next.filter(e => e.pinned), loose = next.filter(e => !e.pinned);
+    const nodes = pinned.map(e => e.el);
+    if (pinned.length && loose.length) nodes.push(S.sepA);
+    for (const e of loose) nodes.push(e.el);
+    if (next.length) nodes.push(S.sepB);
+    nodes.push(S.addBtn);
+    const cur = [...itemsEl.children];
+    if (cur.length !== nodes.length || cur.some((n, i) => n !== nodes[i])) itemsEl.replaceChildren(...nodes);
     kick();
   }
   function onData(d) {
     if (!d) return;
     if (S.drag) { S.pending = d; return; }
     applyCfg(d.cfg);
-    if (Array.isArray(d.items)) render(d.items);
+    if (Array.isArray(d.items)) sync(d.items);
   }
 
   /* ---------- mostrar / ocultar / ratón ---------- */
@@ -112,11 +146,12 @@
   itemsEl.addEventListener('pointerdown', e => {
     const it = e.target.closest('.d-item');
     if (!it || e.button !== 0) return;
-    S.press = { el: it, x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
+    const rec = els.find(x => x.el === it);
+    S.press = { el: it, x: e.clientX, y: e.clientY, id: e.pointerId, moved: false, canDrag: !!(rec && rec.pinned) };
   });
   itemsEl.addEventListener('pointermove', e => {
     const p = S.press; if (!p) return;
-    if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) { p.moved = true; startDrag(p); }
+    if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) { p.moved = true; if (p.canDrag) startDrag(p); }
     if (S.drag) dragMove(e);
   });
   function startDrag(p) {
@@ -130,14 +165,17 @@
     const baseLeft = rc.left - d.tx;
     d.tx = e.clientX - (baseLeft + rc.width / 2);
     d.el.style.transform = `translateX(${d.tx}px)`;
-    const others = els.filter(x => x.el !== d.el);
+    const others = els.filter(x => x.el !== d.el && x.pinned);
     let idx = 0;
     for (const o of others) { const r = o.el.getBoundingClientRect(); if (e.clientX > r.left + r.width / 2) idx++; }
-    const cur = els.findIndex(x => x.el === d.el);
+    const pins = els.filter(x => x.pinned);
+    const cur = pins.findIndex(x => x.el === d.el);
     if (idx === cur) return;
     const before = new Map(others.map(o => [o.el, o.el.getBoundingClientRect().left]));
-    const me = els.splice(cur, 1)[0]; els.splice(idx, 0, me);
-    itemsEl.insertBefore(d.el, idx >= others.length ? S.tail : others[idx].el);
+    const anchor = idx >= others.length ? [...itemsEl.children].find(n => !others.some(o => o.el === n) && n !== d.el) : others[idx].el;
+    const me = els.splice(els.findIndex(x => x.el === d.el), 1)[0];
+    els.splice(idx >= others.length ? els.lastIndexOf(others[others.length - 1]) + 1 : els.indexOf(others[idx]), 0, me);
+    itemsEl.insertBefore(d.el, anchor);
     const nrc = d.el.getBoundingClientRect(); d.tx = e.clientX - ((nrc.left - d.tx) + nrc.width / 2);
     d.el.style.transform = `translateX(${d.tx}px)`;
     for (const o of others) {
@@ -157,12 +195,15 @@
       el.classList.remove('drag');
       el.style.transition = 'transform .35s var(--ease)'; el.style.transform = '';
       setTimeout(() => { el.style.transition = ''; }, 400);
-      api.reorder(els.map(x => x.path));
+      api.reorder(els.filter(x => x.pinned).map(x => x.key));
       if (S.pending) { const d = S.pending; S.pending = null; setTimeout(() => onData(d), 420); }
       S.lastIn = performance.now(); evaluate();
     } else if (e && e.type === 'pointerup') {
       const it = els.find(x => x.el === p.el);
-      if (it) { api.launch(it.path); p.el.classList.remove('bounce'); void p.el.offsetWidth; p.el.classList.add('bounce'); setTimeout(() => p.el.classList.remove('bounce'), 800); }
+      if (it) {
+        api.click(it.key);
+        if (!it.nwins) { p.el.classList.remove('bounce'); void p.el.offsetWidth; p.el.classList.add('bounce'); setTimeout(() => p.el.classList.remove('bounce'), 800); }
+      }
     }
   }
   addEventListener('pointerup', endPress, true);
@@ -171,7 +212,7 @@
     e.preventDefault();
     const it = e.target.closest('.d-item');
     const rec = it && els.find(x => x.el === it);
-    S.menu = true; api.menu(rec ? rec.path : null); tipEl.hidden = true;
+    S.menu = true; api.menu(rec ? rec.key : null); tipEl.hidden = true;
   });
 
   api.onData(onData);

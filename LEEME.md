@@ -6,6 +6,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.11.0 — el dock muestra las apps abiertas y funciona en varias pantallas
+- **Apps abiertas**: debajo de cada icono salen puntos, uno por ventana abierta (hasta 3). El punto largo indica la ventana activa y el hueco, que está minimizada. Las apps abiertas que no tienes fijadas salen a la derecha, tras un separador.
+- **Clic**: si la app no está abierta, la abre; si lo está, trae su ventana (con varias, pasa a la siguiente); si ya es la activa y solo hay una, la minimiza, como la barra de Windows. **Clic derecho**: lista de sus ventanas, abrir otra, mostrar en la carpeta, cerrar la ventana (o todas), y quitar del dock o fijarla.
+- **Varias pantallas**: Boya pone un dock en cada pantalla, sobre su barra de tareas. En Ajustes → Dock puedes elegir qué muestra el de las otras pantallas: «Solo apps de esa pantalla» (las que tienen ventanas ahí, como la barra de Windows) o «Todas las del dock». La pantalla principal siempre las muestra todas. También se puede dejar solo el dock de la principal, o no mostrar las apps abiertas.
+- Las ventanas se leen con un script aparte (`ps/windows.ps1`); si fallara, el dock sigue funcionando sin los puntos y el resto de Boya no se ve afectado.
+
 ## 0.10.0 — animaciones de muelle, deslizar entre pestañas y dock
 - **Animaciones de muelle**: la isla se abre con un pequeño rebote y se cierra suave; los paneles entran deslizándose y los botones de las pestañas se hunden al pulsar. Se respetan los ajustes «Rápidas» y «Ninguna».
 - **Deslizar para cambiar de pestaña**: con la isla abierta, desplazamiento horizontal del touchpad sobre cualquier panel, rueda del ratón sobre la barra de pestañas, o arrastrar el ratón sobre esa barra. Se saltan las pestañas ocultas.

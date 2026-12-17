@@ -106,65 +106,89 @@ function createWindow() {
     if (++uiCrashes <= 3 && win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 1000);
   });
   win.webContents.on('did-finish-load', () => { setTimeout(() => { uiCrashes = 0; }, 60000); });
-  screen.on('display-metrics-changed', () => { if (win) place(); placeDock(); });
+  screen.on('display-metrics-changed', () => { if (win) place(); applyDock(); });
+  screen.on('display-added', () => applyDock());
+  screen.on('display-removed', () => applyDock());
 }
 
-// ---- dock (ventana propia abajo, con las apps fijadas del Lanzador) ----
-let dockWin = null;
-let pushDock = () => {};
+// ---- dock (una ventana por pantalla, abajo, con las apps fijadas del Lanzador y las ventanas abiertas) ----
+const docks = new Map();            // id de pantalla -> { id, win }
+let pushDock = () => {};            // se define al arrancar (necesita los iconos)
+let dockWatch = null;               // lector de ventanas abiertas
 const DOCK_H = 150;
 const DOCK_URL = pathToFileURL(path.join(__dirname, 'renderer', 'dock.html')).href;
-const dockTrusted = e => {
-  try { return !!dockWin && !dockWin.isDestroyed() && e.sender === dockWin.webContents && String((e.senderFrame && e.senderFrame.url) || '').startsWith(DOCK_URL); }
-  catch { return false; }
+const dockRec = e => {
+  try {
+    for (const r of docks.values()) {
+      if (r.win && !r.win.isDestroyed() && e.sender === r.win.webContents && String((e.senderFrame && e.senderFrame.url) || '').startsWith(DOCK_URL)) return r;
+    }
+  } catch {}
+  return null;
 };
-function dockDisplay() {
+function dockDisplay() { // pantalla «principal» del dock: la misma de la isla
   const c = readCfg(), primary = screen.getPrimaryDisplay();
   const others = screen.getAllDisplays().filter(d => d.id !== primary.id);
   return c.display >= 1 && others[c.display - 1] ? others[c.display - 1] : primary;
 }
-function placeDock() {
-  if (!dockWin || dockWin.isDestroyed()) return;
-  const wa = dockDisplay().workArea; // por encima de la barra de tareas de Windows
-  dockWin.setBounds({ x: wa.x, y: wa.y + wa.height - DOCK_H, width: wa.width, height: DOCK_H });
+const displayById = id => screen.getAllDisplays().find(d => d.id === id) || null;
+function placeDock(r) {
+  const d = displayById(r.id);
+  if (!d || !r.win || r.win.isDestroyed()) return;
+  const wa = d.workArea; // por encima de la barra de tareas de Windows
+  r.win.setBounds({ x: wa.x, y: wa.y + wa.height - DOCK_H, width: wa.width, height: DOCK_H });
 }
 function dockCfg() {
   const s = settings();
   return { theme: s.theme, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, lang: s.lang };
 }
-let dockTimer = null;
-function createDock() {
-  if (dockWin && !dockWin.isDestroyed()) return;
-  dockWin = new BrowserWindow({
+let dockTimer = null, dockTick = 0;
+function startDockTimer() {
+  if (dockTimer) return;
+  // posición del ratón respecto a cada dock: se muestran/ocultan y hacen zoom con ella (las ventanas dejan pasar los clics)
+  dockTimer = setInterval(() => {
+    if (!docks.size) return;
+    const p = screen.getCursorScreenPoint(); dockTick++;
+    for (const r of docks.values()) {
+      if (!r.win || r.win.isDestroyed() || !r.win.isVisible()) continue;
+      const b = r.win.getBounds();
+      r.win.webContents.send('dock-cursor', { x: p.x - b.x, y: p.y - b.y });
+      if (dockTick % 40 === 0) { try { r.win.moveTop(); } catch {} }
+    }
+  }, 60);
+  dockTimer.unref();
+}
+function createDockFor(d) {
+  const w = new BrowserWindow({
     width: 800, height: DOCK_H, frame: false, transparent: true, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false, show: false,
     webPreferences: { preload: path.join(__dirname, 'dock-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false }
   });
-  const w = dockWin;
+  const r = { id: d.id, win: w };
+  docks.set(d.id, r);
   w.setAlwaysOnTop(true, 'screen-saver');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', e => e.preventDefault());
   w.setIgnoreMouseEvents(true, { forward: true });
   w.loadFile(path.join(__dirname, 'renderer', 'dock.html'));
-  placeDock();
-  w.webContents.once('did-finish-load', () => { placeDock(); pushDock(); try { w.showInactive(); w.setSkipTaskbar(true); } catch {} });
-  w.on('closed', () => { if (dockWin === w) dockWin = null; });
+  placeDock(r);
+  w.webContents.once('did-finish-load', () => { placeDock(r); pushDock(); try { w.showInactive(); w.setSkipTaskbar(true); } catch {} });
+  w.on('closed', () => { if (docks.get(d.id) === r) docks.delete(d.id); });
   w.webContents.on('render-process-gone', () => { setTimeout(() => { try { if (!w.isDestroyed()) w.webContents.reload(); } catch {} }, 1000); });
-  // posición del ratón respecto a la ventana: el dock se muestra/oculta y hace zoom con ella (la ventana deja pasar los clics)
-  clearInterval(dockTimer);
-  let tick = 0;
-  dockTimer = setInterval(() => {
-    if (!dockWin || dockWin.isDestroyed() || !dockWin.isVisible()) return;
-    const p = screen.getCursorScreenPoint(), b = dockWin.getBounds();
-    dockWin.webContents.send('dock-cursor', { x: p.x - b.x, y: p.y - b.y });
-    if (++tick % 40 === 0) { try { dockWin.moveTop(); } catch {} }
-  }, 60);
-  dockTimer.unref();
+  startDockTimer();
 }
+// Crea/cierra los docks según los ajustes: uno en la pantalla principal y, si se quiere, uno en cada otra pantalla.
 function applyDock() {
-  const mode = settings().dock;
-  if (mode === 'off') { clearInterval(dockTimer); if (dockWin && !dockWin.isDestroyed()) dockWin.close(); dockWin = null; return; }
-  createDock(); placeDock(); pushDock();
+  const c = settings();
+  const want = new Map();
+  if (c.dock !== 'off') {
+    const main = dockDisplay(); want.set(main.id, main);
+    if (c.dockScreens === 'all') for (const d of screen.getAllDisplays()) want.set(d.id, d);
+  }
+  for (const [id, r] of [...docks]) if (!want.has(id)) { docks.delete(id); try { r.win.close(); } catch {} }
+  for (const [id, d] of want) { if (!docks.has(id)) createDockFor(d); else placeDock(docks.get(id)); }
+  if (!docks.size) { clearInterval(dockTimer); dockTimer = null; }
+  if (dockWatch) { if (docks.size && c.dockRunning) dockWatch.start(); else dockWatch.stop(); }
+  pushDock();
 }
 
 // ---- ajustes ----
@@ -239,6 +263,9 @@ function settings() {
     phoneBattery: ['off', 'idle', 'always'].includes(c.phoneBattery) ? c.phoneBattery : 'idle',
     dock: ['off', 'auto', 'always'].includes(c.dock) ? c.dock : 'auto',
     dockSize: ['small', 'normal', 'large'].includes(c.dockSize) ? c.dockSize : 'normal',
+    dockRunning: c.dockRunning !== false,
+    dockScreens: c.dockScreens === 'main' ? 'main' : 'all',
+    dockOther: c.dockOther === 'all' ? 'all' : 'local',
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -299,6 +326,9 @@ function cleanPatch(p) {
   if (['off', 'idle', 'always'].includes(p.phoneBattery)) o.phoneBattery = p.phoneBattery;
   if (['off', 'auto', 'always'].includes(p.dock)) o.dock = p.dock;
   if (['small', 'normal', 'large'].includes(p.dockSize)) o.dockSize = p.dockSize;
+  if (typeof p.dockRunning === 'boolean') o.dockRunning = p.dockRunning;
+  if (['main', 'all'].includes(p.dockScreens)) o.dockScreens = p.dockScreens;
+  if (['local', 'all'].includes(p.dockOther)) o.dockOther = p.dockOther;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -736,7 +766,6 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
-  applyDock();
   if (!app.isPackaged) {
     try { fs.writeFileSync(path.join(__dirname, 'electron-path.txt'), process.execPath); } catch {}
   }
@@ -839,46 +868,131 @@ app.whenReady().then(() => {
     pushDock();
     return withIcons(list);
   });
-  // ---- dock: usa los mismos favoritos que el Lanzador ----
-  pushDock = async () => {
-    if (!dockWin || dockWin.isDestroyed()) return;
-    try { const items = await withIcons(favs()); if (dockWin && !dockWin.isDestroyed()) dockWin.webContents.send('dock-data', { cfg: dockCfg(), items }); } catch {}
+  // ---- dock: usa los mismos favoritos que el Lanzador y añade las ventanas abiertas ----
+  const { WinWatcher } = require('./winwatch');
+  dockWatch = new WinWatcher();
+  let curWins = [];                 // ventanas abiertas (con la pantalla en la que está cada una)
+  const lastDisp = new Map();       // hwnd -> última pantalla conocida (las minimizadas no dan posición)
+  const normExe = p => String(p || '').replace(/\//g, '\\').toLowerCase();
+  const favTargetCache = new Map();
+  const favTarget = f => {          // programa al que apunta una app fijada (para saber si está abierta)
+    const p = String(f.path || '');
+    if (favTargetCache.has(p)) return favTargetCache.get(p);
+    let t = '';
+    if (/\.exe$/i.test(p)) t = normExe(p);
+    else if (/\.lnk$/i.test(p)) {
+      try { t = normExe((shell.readShortcutLink(p) || {}).target); } catch { t = ''; }
+      if (/\\explorer\.exe$/.test(t) && !/explorer|explorador/i.test(f.name || '')) t = ''; // accesos a apps de la Tienda
+    }
+    favTargetCache.set(p, t); return t;
   };
-  const dockOn = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (dockTrusted(e)) fn(e, ...a); });
-  ipcMain.handle('dock-get', async e => {
-    if (!dockTrusted(e)) throw new Error('No autorizado');
-    return { cfg: dockCfg(), items: await withIcons(favs()) };
+  dockWatch.on('wins', list => {
+    const main = dockDisplay().id, out = [];
+    for (const w of Array.isArray(list) ? list.slice(0, 200) : []) {
+      if (!w || !Number.isFinite(w.h) || typeof w.exe !== 'string') continue;
+      let disp = lastDisp.get(w.h) || main;
+      if (Number.isFinite(w.x) && Number.isFinite(w.y) && w.x > -20000 && w.y > -20000) {
+        try { disp = screen.getDisplayNearestPoint(screen.screenToDipPoint({ x: w.x, y: w.y })).id; } catch {}
+      }
+      lastDisp.set(w.h, disp);
+      out.push({ h: w.h, exe: w.exe, key: normExe(w.exe), name: String(w.name || '').slice(0, 80), title: String(w.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120), min: !!w.min, fg: !!w.fg, disp });
+    }
+    if (lastDisp.size > 400) { const live = new Set(out.map(w => w.h)); for (const k of [...lastDisp.keys()]) if (!live.has(k)) lastDisp.delete(k); }
+    curWins = out; pushDock();
   });
-  dockOn('dock-ignore', (_e, v) => { if (dockWin && !dockWin.isDestroyed()) dockWin.setIgnoreMouseEvents(!!v, { forward: true }); });
-  dockOn('dock-launch', (_e, p) => {
-    if (typeof p === 'string' && favs().some(f => f.path === p)) shell.openPath(p).then(err => { if (err) console.error('No se pudo abrir:', err); });
+  // Qué muestra el dock de cada pantalla. La principal muestra todo; en las demás se elige entre
+  // «solo apps con ventanas en esa pantalla» (local) o «todas las del dock» (all).
+  const slim = w => ({ h: w.h, title: w.title, min: w.min, fg: w.fg });
+  async function dockModel(id) {
+    const c = settings(), isMain = id === dockDisplay().id, local = !isMain && c.dockOther === 'local';
+    const wins = c.dockRunning ? curWins.filter(w => !local || w.disp === id) : [];
+    const byExe = new Map();
+    for (const w of wins) { if (!byExe.has(w.key)) byExe.set(w.key, []); byExe.get(w.key).push(w); }
+    const used = new Set(), items = [];
+    for (const f of favs()) {
+      const t = favTarget(f), ws = t ? (byExe.get(t) || []) : [];
+      if (t && ws.length) used.add(t);
+      if (local && !ws.length) continue;
+      items.push({ key: f.path, name: f.name, pinned: true, icon: await iconOf(f.path), wins: ws.map(slim) });
+    }
+    for (const [k, ws] of byExe) {
+      if (used.has(k)) continue;
+      items.push({ key: ws[0].exe, name: ws[0].name || path.basename(ws[0].exe).replace(/\.exe$/i, ''), pinned: false, icon: await iconOf(ws[0].exe), wins: ws.map(slim) });
+    }
+    return items;
+  }
+  const dockSeq = new Map();
+  pushDock = async () => {
+    for (const r of [...docks.values()]) {
+      const n = (dockSeq.get(r.id) || 0) + 1; dockSeq.set(r.id, n);
+      try {
+        const items = await dockModel(r.id);
+        if (dockSeq.get(r.id) !== n || !r.win || r.win.isDestroyed()) continue;
+        r.win.webContents.send('dock-data', { cfg: dockCfg(), items });
+      } catch (e) { console.error('Dock:', e.message); }
+    }
+  };
+  const dockOn = (ch, fn) => ipcMain.on(ch, (e, ...a) => { const r = dockRec(e); if (r) fn(r, ...a); });
+  ipcMain.handle('dock-get', async e => {
+    const r = dockRec(e); if (!r) throw new Error('No autorizado');
+    return { cfg: dockCfg(), items: await dockModel(r.id) };
+  });
+  dockOn('dock-ignore', (r, v) => { if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(!!v, { forward: true }); });
+  const openFav = p => shell.openPath(p).then(err => { if (err) console.error('No se pudo abrir:', err); });
+  const winAct = (cmd, h) => { dockWatch.send(cmd + ' ' + h); };
+  const findItem = async (r, key) => (typeof key === 'string' ? (await dockModel(r.id)).find(i => i.key === key) : null);
+  // clic en un icono: abrir si no está abierta; si lo está, traerla (o minimizarla si ya es la activa, como la barra de tareas)
+  dockOn('dock-click', async (r, key) => {
+    const it = await findItem(r, key); if (!it) return;
+    const ws = it.wins;
+    if (!ws.length) { if (it.pinned && favs().some(f => f.path === it.key)) openFav(it.key); return; }
+    const fgi = ws.findIndex(w => w.fg);
+    if (ws.length === 1) { if (ws[0].fg && !ws[0].min) winAct('min', ws[0].h); else winAct('focus', ws[0].h); return; }
+    winAct('focus', ws[(fgi + 1) % ws.length].h);
   });
   dockOn('dock-add', () => { addFavs('file'); });
-  dockOn('dock-reorder', (_e, paths) => {
+  // reordenar: acepta también un subconjunto (el dock de otra pantalla puede mostrar solo algunas apps)
+  dockOn('dock-reorder', (_r, keys) => {
     const cur = favs();
-    if (!Array.isArray(paths) || paths.length !== cur.length) return;
-    const byPath = new Map(cur.map(f => [f.path, f])), out = [];
-    for (const p of paths) { if (typeof p !== 'string' || !byPath.has(p)) return; out.push(byPath.get(p)); byPath.delete(p); }
+    if (!Array.isArray(keys) || !keys.length || keys.length > cur.length) return;
+    const set = new Set(keys);
+    if (set.size !== keys.length || keys.some(k => typeof k !== 'string' || !cur.some(f => f.path === k))) return;
+    const byPath = new Map(cur.map(f => [f.path, f])), q = keys.map(k => byPath.get(k)), out = [];
+    for (const f of cur) out.push(set.has(f.path) ? q.shift() : f);
     writeCfg({ ...readCfg(), favorites: out });
     pushDock();
   });
-  dockOn('dock-menu', (_e, p) => {
+  dockOn('dock-menu', async (r, key) => {
     const en = settings().lang === 'en';
-    const item = typeof p === 'string' ? favs().find(f => f.path === p) : null;
-    const tpl = item ? [
-      { label: en ? 'Open' : 'Abrir', click: () => { shell.openPath(item.path).then(err => { if (err) console.error('No se pudo abrir:', err); }); } },
-      { label: en ? 'Show in folder' : 'Mostrar en la carpeta', click: () => { try { shell.showItemInFolder(item.path); } catch {} } },
-      { type: 'separator' },
-      { label: en ? 'Remove from dock' : 'Quitar del dock', click: () => { writeCfg({ ...readCfg(), favorites: favs().filter(f => f.path !== item.path) }); pushDock(); } }
-    ] : [
-      { label: en ? 'Add app…' : 'Añadir aplicación…', click: () => { addFavs('file'); } },
-      { label: en ? 'Add folder…' : 'Añadir carpeta…', click: () => { addFavs('folder'); } },
-      { type: 'separator' },
-      { label: en ? 'Turn dock off (back on in Settings)' : 'Desactivar el dock (se vuelve a activar en Ajustes)', click: () => { applySettings({ dock: 'off' }); } }
-    ];
-    if (!dockWin || dockWin.isDestroyed()) return;
-    Menu.buildFromTemplate(tpl).popup({ window: dockWin, callback: () => { if (dockWin && !dockWin.isDestroyed()) dockWin.webContents.send('dock-menu-closed'); } });
+    const it = typeof key === 'string' ? await findItem(r, key) : null;
+    if (typeof key === 'string' && !it) { if (r.win && !r.win.isDestroyed()) r.win.webContents.send('dock-menu-closed'); return; } // el icono ya no existe
+    let tpl;
+    if (it) {
+      const ws = it.wins, short = t => { t = t || (en ? '(no title)' : '(sin título)'); return t.length > 56 ? t.slice(0, 55) + '…' : t; };
+      tpl = [];
+      if (ws.length) {
+        for (const w of ws.slice(0, 12)) tpl.push({ label: short(w.title) + (w.min ? (en ? '  (minimized)' : '  (minimizada)') : ''), click: () => winAct('focus', w.h) });
+        tpl.push({ type: 'separator' });
+      }
+      tpl.push({ label: ws.length ? (en ? 'Open new window' : 'Abrir otra ventana') : (en ? 'Open' : 'Abrir'), click: () => openFav(it.key) });
+      tpl.push({ label: en ? 'Show in folder' : 'Mostrar en la carpeta', click: () => { try { shell.showItemInFolder(it.key); } catch {} } });
+      if (ws.length) tpl.push({ label: ws.length > 1 ? (en ? 'Close all windows' : 'Cerrar todas las ventanas') : (en ? 'Close window' : 'Cerrar la ventana'), click: () => { for (const w of ws) winAct('close', w.h); } });
+      tpl.push({ type: 'separator' });
+      tpl.push(it.pinned
+        ? { label: en ? 'Remove from dock' : 'Quitar del dock', click: () => { writeCfg({ ...readCfg(), favorites: favs().filter(f => f.path !== it.key) }); pushDock(); } }
+        : { label: en ? 'Pin to dock' : 'Fijar en el dock', click: () => { if (!favs().some(f => f.path === it.key)) writeCfg({ ...readCfg(), favorites: [...favs(), { name: it.name, path: it.key }].slice(0, 60) }); pushDock(); } });
+    } else {
+      tpl = [
+        { label: en ? 'Add app…' : 'Añadir aplicación…', click: () => { addFavs('file'); } },
+        { label: en ? 'Add folder…' : 'Añadir carpeta…', click: () => { addFavs('folder'); } },
+        { type: 'separator' },
+        { label: en ? 'Turn dock off (back on in Settings)' : 'Desactivar el dock (se vuelve a activar en Ajustes)', click: () => { applySettings({ dock: 'off' }); } }
+      ];
+    }
+    if (!r.win || r.win.isDestroyed()) return;
+    Menu.buildFromTemplate(tpl).popup({ window: r.win, callback: () => { if (r.win && !r.win.isDestroyed()) r.win.webContents.send('dock-menu-closed'); } });
   });
+  applyDock();
   ipcHandle('launcher-search', async (_e, q) => { await refreshIndex(); return launcher.search(appIndex, q); });
   ipcHandle('icon', (_e, p) => { p = String(p); return path.isAbsolute(p) && fs.existsSync(p) ? iconOf(p) : ''; });
   ipcOn('launch', (_e, p) => {
@@ -959,5 +1073,5 @@ app.whenReady().then(() => {
   tray.setContextMenu(buildMenu());
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
+app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
 app.on('window-all-closed', () => app.quit());
