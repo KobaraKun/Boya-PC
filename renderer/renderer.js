@@ -54,12 +54,14 @@
       const w = top.w || 1;
       let r = top.r / w, gr = top.g / w, b = top.b / w;
       const m = Math.max(r, gr, b) || 1, f = Math.max(1, 170 / m);
-      document.documentElement.style.setProperty('--accent',
-        `rgb(${Math.min(255, r * f) | 0}, ${Math.min(255, gr * f) | 0}, ${Math.min(255, b * f) | 0})`);
+      const rr = Math.min(255, r * f) | 0, gg = Math.min(255, gr * f) | 0, bb = Math.min(255, b * f) | 0;
+      document.documentElement.style.setProperty('--accent', `rgb(${rr}, ${gg}, ${bb})`);
+      api.coverAccent('#' + [rr, gg, bb].map(x => x.toString(16).padStart(2, '0')).join('')); // el dock sigue el color de la portada
     } catch { /* sin color: se queda el anterior */ }
   }
   const customAccent = () => `hsl(${S.hue === undefined ? 210 : S.hue} 78% 58%)`;
   function resetAccent() {
+    api.coverAccent('');
     document.documentElement.style.setProperty('--accent',
       S.accentMode === 'auto' ? '#7c5cff' : S.accentMode === 'custom' ? customAccent() : ACCENTS[S.accentMode]);
   }
@@ -1100,6 +1102,7 @@
     setList.append(row('Dock (apps fijadas)', seg([['No', 'off'], ['Auto-ocultar', 'auto'], ['Siempre', 'always']], ST.dock || 'auto', v => save({ dock: v }))));
     setList.append(row('Tamaño del dock', seg([['Pequeño', 'small'], ['Normal', 'normal'], ['Grande', 'large']], ST.dockSize || 'normal', v => save({ dockSize: v }))));
     setList.append(row('Mostrar las apps abiertas', sw(ST.dockRunning !== false, v => save({ dockRunning: v }))));
+    setList.append(row('Vista previa de las ventanas', sw(ST.dockPreview !== false, v => save({ dockPreview: v }))));
     if ((ST.displays || 1) > 1) {
       setList.append(row('Dock en las otras pantallas', sw(ST.dockScreens !== 'main', v => save({ dockScreens: v ? 'all' : 'main' }))));
       if (ST.dockScreens !== 'main') setList.append(row('En las otras pantallas mostrar', seg([['Solo apps de esa pantalla', 'local'], ['Todas las del dock', 'all']], ST.dockOther || 'local', v => save({ dockOther: v }))));
@@ -1163,6 +1166,18 @@
         }));
       }
       setList.append(lAct);
+      if (L.paired && (S.platform || 'win32') === 'win32') {
+        if (S.fw === undefined) { S.fw = null; api.linkFirewallGet().then(v => { S.fw = !!v; if (ST) renderSettings(); }).catch(() => { S.fw = false; }); }
+        const fwBox = el('div', 'lstat'); fwBox.append(el('i', 'bdot ' + (S.fw ? 'ok' : '')), el('span', '', S.fw ? 'Permitido en cualquier red' : 'Solo en las redes que Windows marcó como privadas'));
+        setList.append(row('Zona Wi-Fi del móvil', fwBox));
+        if (!S.fw) setList.append(pill('Permitir en cualquier red', async () => {
+          sayS('Windows pedirá permiso de administrador…');
+          const r = await api.linkFirewallAdd(); S.fw = !!r.ok;
+          sayS(r.ok ? 'Listo: Boya Móvil ya puede conectar desde la zona Wi-Fi.' : r.cancelled ? 'No se cambió nada (permiso denegado).' : 'No se pudo crear la regla.');
+          renderSettings();
+        }));
+        setList.append(el('div', 'set-note', 'Si usas el móvil como router y el PC está conectado a su zona Wi-Fi, Windows suele bloquear la conexión. Este botón crea una regla que solo deja entrar a tu red local y solo en el puerto de Boya Móvil.'));
+      }
       if (S.qr) {
         const box = el('div', 'qr-box'), cv = el('canvas', 'qr-canvas');
         try {

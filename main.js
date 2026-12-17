@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Tray, Menu, nativeImage, dialog, clipboard, powerMonitor, session } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Tray, Menu, nativeImage, dialog, clipboard, powerMonitor, session, desktopCapturer } = require('electron');
 const { pathToFileURL } = require('url');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
@@ -115,7 +115,7 @@ function createWindow() {
 const docks = new Map();            // id de pantalla -> { id, win }
 let pushDock = () => {};            // se define al arrancar (necesita los iconos)
 let dockWatch = null;               // lector de ventanas abiertas
-const DOCK_H = 150;
+const DOCK_H = 330;                 // alto de la ventana del dock (deja sitio a las vistas previas)
 const DOCK_URL = pathToFileURL(path.join(__dirname, 'renderer', 'dock.html')).href;
 const dockRec = e => {
   try {
@@ -139,8 +139,9 @@ function placeDock(r) {
 }
 function dockCfg() {
   const s = settings();
-  return { theme: s.theme, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, lang: s.lang };
+  return { theme: s.theme, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, dockPreview: s.dockPreview, accentRgb: s.accent === 'auto' ? coverAccent : '', lang: s.lang };
 }
+let coverAccent = '';               // color de la portada (acento «Auto»), para que el dock lo siga
 let dockTimer = null, dockTick = 0;
 function startDockTimer() {
   if (dockTimer) return;
@@ -264,6 +265,7 @@ function settings() {
     dock: ['off', 'auto', 'always'].includes(c.dock) ? c.dock : 'auto',
     dockSize: ['small', 'normal', 'large'].includes(c.dockSize) ? c.dockSize : 'normal',
     dockRunning: c.dockRunning !== false,
+    dockPreview: c.dockPreview !== false,
     dockScreens: c.dockScreens === 'main' ? 'main' : 'all',
     dockOther: c.dockOther === 'all' ? 'all' : 'local',
     compactClock: c.compactClock !== false,
@@ -327,6 +329,7 @@ function cleanPatch(p) {
   if (['off', 'auto', 'always'].includes(p.dock)) o.dock = p.dock;
   if (['small', 'normal', 'large'].includes(p.dockSize)) o.dockSize = p.dockSize;
   if (typeof p.dockRunning === 'boolean') o.dockRunning = p.dockRunning;
+  if (typeof p.dockPreview === 'boolean') o.dockPreview = p.dockPreview;
   if (['main', 'all'].includes(p.dockScreens)) o.dockScreens = p.dockScreens;
   if (['local', 'all'].includes(p.dockOther)) o.dockOther = p.dockOther;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
@@ -652,6 +655,30 @@ function scheduleUpdates() {
 }
 
 function registerIpcExtras() {
+  let coverTimer = null;
+  ipcOn('cover-accent', (_e, hex) => {
+    const v = /^#[0-9a-f]{6}$/i.test(String(hex)) ? String(hex).toLowerCase() : '';
+    if (v === coverAccent) return;
+    coverAccent = v; clearTimeout(coverTimer); coverTimer = setTimeout(() => pushDock(), 250);
+  });
+  // Cortafuegos de Windows: la zona Wi-Fi del móvil es una red «pública» y ahí Windows bloquea las conexiones entrantes.
+  // La regla solo deja entrar a la subred local y solo al puerto del enlace.
+  const FW_RULE = 'BoyaEnlaceMovil';
+  const fwCheck = () => new Promise(res => {
+    if (process.platform !== 'win32') return res(false);
+    execFile('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=' + FW_RULE], { windowsHide: true, timeout: 8000 },
+      (err, out) => res(!err && new RegExp('\\b' + Number(LINK_PORT) + '\\b').test(String(out))));
+  });
+  ipcHandle('link-firewall-get', () => fwCheck());
+  ipcHandle('link-firewall-add', () => new Promise(res => {
+    const port = Number(LINK_PORT);
+    if (process.platform !== 'win32') return res({ ok: false, cancelled: false });
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) return res({ ok: false, cancelled: false });
+    const args = `/c netsh advfirewall firewall delete rule name=${FW_RULE} & netsh advfirewall firewall add rule name=${FW_RULE} dir=in action=allow protocol=TCP localport=${port} profile=any remoteip=localsubnet`;
+    const ps = `Start-Process -FilePath cmd.exe -ArgumentList '${args}' -Verb RunAs -WindowStyle Hidden -Wait`;
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 90000 },
+      async err => res({ ok: !err && await fwCheck(), cancelled: !!err }));
+  }));
   ipcHandle('link-get', () => linkInfo());
   ipcHandle('link-pair', () => {
     const c = readCfg();
@@ -950,6 +977,36 @@ app.whenReady().then(() => {
     if (ws.length === 1) { if (ws[0].fg && !ws[0].min) winAct('min', ws[0].h); else winAct('focus', ws[0].h); return; }
     winAct('focus', ws[(fgi + 1) % ws.length].h);
   });
+  // miniaturas de las ventanas de una app (solo bajo demanda, al pasar el ratón); las minimizadas no se pueden capturar
+  let thumbJob = null, thumbCache = { t: 0, data: {} };
+  const grabThumbs = () => {
+    if (Date.now() - thumbCache.t < 1500) return Promise.resolve(thumbCache.data);
+    if (!thumbJob) {
+      thumbJob = desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 360, height: 225 }, fetchWindowIcons: false })
+        .then(src => {
+          const data = {};
+          for (const s of src) {
+            const m = /^window:(\d+):/.exec(String(s.id));
+            if (m && s.thumbnail && !s.thumbnail.isEmpty()) data[m[1]] = 'data:image/jpeg;base64,' + s.thumbnail.toJPEG(72).toString('base64');
+          }
+          thumbCache = { t: Date.now(), data }; return data;
+        })
+        .catch(e => { console.error('Vistas previas:', e.message); return {}; })
+        .finally(() => { thumbJob = null; });
+    }
+    return thumbJob;
+  };
+  ipcMain.handle('dock-previews', async (e, key) => {
+    const r = dockRec(e); if (!r) throw new Error('No autorizado');
+    const it = await findItem(r, key);
+    if (!it || !it.wins.length || settings().dockPreview === false) return {};
+    const all = await grabThumbs(), out = {};
+    for (const w of it.wins.slice(0, 6)) if (!w.min && all[String(w.h)]) out[String(w.h)] = all[String(w.h)];
+    return out;
+  });
+  const knownWin = h => Number.isFinite(h) && curWins.some(w => w.h === h);
+  dockOn('dock-focus', (_r, h) => { if (knownWin(h)) winAct('focus', h); });
+  dockOn('dock-closewin', (_r, h) => { if (knownWin(h)) winAct('close', h); });
   dockOn('dock-add', () => { addFavs('file'); });
   // reordenar: acepta también un subconjunto (el dock de otra pantalla puede mostrar solo algunas apps)
   dockOn('dock-reorder', (_r, keys) => {

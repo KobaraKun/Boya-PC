@@ -6,6 +6,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.12.0 — vistas previas, cristal y conexión desde la zona Wi-Fi del móvil
+- **Vista previa de ventanas** en el dock: al pasar el ratón por una app abierta aparecen miniaturas de sus ventanas con el título. Clic para traerla, × para cerrarla. Las ventanas minimizadas no se pueden capturar y salen como «Minimizada». Se desactiva en Ajustes → Dock. (Algunas ventanas con aceleración por GPU pueden salir en negro: es una limitación de Windows.)
+- **Cristal**: el tema «Translúcido» gana brillo de vidrio (reflejo arriba, canto de luz y un toque del color de acento) en la isla, el dock y las vistas previas. Solo puede ser translúcido sobre sí mismo: Windows no deja desenfocar lo que hay detrás de una ventana con esquinas redondeadas.
+- **Color de la portada** también en el dock: con el acento «Auto», el dock toma el color de la canción.
+- **Boya Móvil desde la zona Wi-Fi**: en Ajustes → Boya Móvil, «Permitir en cualquier red» crea (con permiso de administrador) una regla de cortafuegos que solo deja entrar a tu red local y solo en el puerto de Boya Móvil. Junto a Boya Móvil 1.2, que busca al PC por sí sola cuando cambia de dirección, permite usar el móvil como router.
+
 ## 0.11.0 — el dock muestra las apps abiertas y funciona en varias pantallas
 - **Apps abiertas**: debajo de cada icono salen puntos, uno por ventana abierta (hasta 3). El punto largo indica la ventana activa y el hueco, que está minimizada. Las apps abiertas que no tienes fijadas salen a la derecha, tras un separador.
 - **Clic**: si la app no está abierta, la abre; si lo está, trae su ventana (con varias, pasa a la siguiente); si ya es la activa y solo hay una, la minimiza, como la barra de Windows. **Clic derecho**: lista de sus ventanas, abrir otra, mostrar en la carpeta, cerrar la ventana (o todas), y quitar del dock o fijarla.

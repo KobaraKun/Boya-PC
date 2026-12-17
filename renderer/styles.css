@@ -16,6 +16,14 @@
   --r-c: 21px; --r-i: 15px; --r-t: 33px; --r-x: 34px; --r-chip: 12px; --r-art: 18px;
 }
 html[data-theme="translucent"] { --bg: rgba(6, 6, 9, var(--glass, .64)); --bg-x: rgba(6, 6, 9, calc(var(--glass, .64) - .09)); --edge: rgba(255, 255, 255, .14); }
+/* ---- cristal: el tema translúcido con brillo de vidrio (reflejo arriba, canto de luz y un toque del color de la portada) ---- */
+html[data-theme="translucent"] { --edge: color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, .2)); --shadow: 0 14px 40px rgba(0, 0, 0, .34); }
+html[data-theme="translucent"] #island { box-shadow: 0 0 0 1px var(--edge), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -1px 0 rgba(255, 255, 255, .06), var(--shadow); }
+html[data-theme="translucent"] #island::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+  background: linear-gradient(172deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .04) 30%, rgba(255, 255, 255, 0) 55%),
+    radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 65%);
+}
 html[data-theme="contrast"] { --text: #fff; --muted: rgba(255, 255, 255, .88); --bg: #000; --bg-x: #000; --edge: #fff; --mix: #000; }
 html[data-theme="contrast"] #island { box-shadow: 0 0 0 2px #fff, var(--shadow); }
 html[data-theme="contrast"] #island[data-mode="expanded"], html[data-theme="contrast"] #island[data-mode="toast"] { background: #000; }

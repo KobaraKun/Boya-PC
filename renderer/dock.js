@@ -4,7 +4,7 @@
   'use strict';
   const api = window.dock;
   const root = document.documentElement;
-  const dockEl = document.getElementById('dock'), itemsEl = document.getElementById('items'), tipEl = document.getElementById('tip');
+  const dockEl = document.getElementById('dock'), itemsEl = document.getElementById('items'), tipEl = document.getElementById('tip'), prevEl = document.getElementById('prev');
   const SIZES = { small: 40, normal: 48, large: 58 };
   const ACCENTS = { violet: '#7c5cff', blue: '#3b82f6', green: '#22c55e', pink: '#ec4899', orange: '#f59e0b', red: '#ef4444' };
   const MAXS = 1.55, GAP = 8;
@@ -26,7 +26,7 @@
     S.size = SIZES[root.dataset.size];
     if (typeof S.cfg.glass === 'number') root.style.setProperty('--glass', String(S.cfg.glass));
     const a = S.cfg.accent;
-    root.style.setProperty('--accent', a === 'custom' ? `hsl(${Number.isInteger(S.cfg.hue) ? S.cfg.hue : 210} 78% 58%)` : (ACCENTS[a] || '#7c5cff'));
+    root.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(S.cfg.accentRgb || '') ? S.cfg.accentRgb : a === 'custom' ? `hsl(${Number.isInteger(S.cfg.hue) ? S.cfg.hue : 210} 78% 58%)` : (ACCENTS[a] || '#7c5cff'));
     if (S.cfg.dock === 'always') show(); else if (!S.hover && !S.drag && !S.menu) hide();
   }
   setInterval(() => { if (['auto-time'].includes(S.cfg.theme)) root.dataset.theme = resolveTheme(S.cfg.theme); }, 60000);
@@ -51,7 +51,7 @@
   }
   function paintState(e, it) {
     const ws = Array.isArray(it.wins) ? it.wins : [];
-    e.name = it.name; e.pinned = !!it.pinned; e.nwins = ws.length;
+    e.name = it.name; e.pinned = !!it.pinned; e.nwins = ws.length; e.wins = ws;
     e.el.setAttribute('aria-label', it.name);
     const active = ws.some(w => w.fg), allMin = ws.length > 0 && ws.every(w => w.min);
     const sig = ws.length + '|' + active + '|' + allMin;
@@ -73,6 +73,7 @@
       next.push(e);
     }
     for (const e of old.values()) e.el.remove();
+    if (S.prevKey && !next.some(e => e.key === S.prevKey && e.nwins)) closePreview(true); else if (S.prevKey) { const pe = next.find(e => e.key === S.prevKey); if (pe) paintPreview(pe); }
     els.length = 0; els.push(...next);
     const pinned = next.filter(e => e.pinned), loose = next.filter(e => !e.pinned);
     const nodes = pinned.map(e => e.el);
@@ -99,17 +100,79 @@
     const now = performance.now(), r = dockEl.getBoundingClientRect(), H = innerHeight, { x, y } = S.pos;
     const inX = x >= r.left - 4 && x <= r.right + 4;
     const inDock = S.shown && inX && y >= r.top - 6;                 // por debajo de la ventana (barra de tareas) también cuenta
+    const pr = S.prevKey ? prevEl.getBoundingClientRect() : null;
+    const inPrev = !!pr && x >= pr.left - 2 && x <= pr.right + 2 && y >= pr.top - 2 && y < r.top;   // la vista previa y el hueco hasta el dock
     const hot = x >= r.left - 80 && x <= r.right + 80 && y >= H - 6;
     S.hover = inDock;
-    if (inDock || S.drag || S.menu) S.lastIn = now;
+    const inside = inDock || inPrev;
+    if (inside || S.drag || S.menu) S.lastIn = now;
     if (!S.shown && (hot || inDock) && S.cfg.dock !== 'off') show();
-    setIgn(!(inDock && y <= H) && !S.drag && !S.menu);                // solo se capturan los clics sobre el dock
-    if (S.shown && S.cfg.dock === 'auto' && !inDock && !hot && !S.drag && !S.menu && now - S.lastIn > 700) hide();
+    setIgn(!((inDock && y <= H) || inPrev) && !S.drag && !S.menu);    // solo se capturan los clics sobre el dock y su vista previa
+    if (S.shown && S.cfg.dock === 'auto' && !inside && !hot && !S.drag && !S.menu && now - S.lastIn > 700) hide();
+    previewLogic(inDock, inPrev, now);
     kick();
   }
   document.addEventListener('mousemove', e => { S.pos.x = e.clientX; S.pos.y = e.clientY; evaluate(); }, true);
   api.onCursor(c => { if (c) { S.pos.x = c.x; S.pos.y = c.y; evaluate(); } });
   api.onMenuClosed(() => { S.menu = false; S.lastIn = performance.now(); evaluate(); });
+  setInterval(() => { if (S.shown || S.prevKey) evaluate(); }, 120); // los temporizadores (ocultar, cerrar vista previa) no dependen de recibir más movimiento
+
+  /* ---------- vista previa de ventanas ---------- */
+  S.prevKey = null; S.prevTimer = 0; S.prevLeave = 0; S.thumbs = {};
+  function hoveredItem() {
+    if (!S.hover || S.drag || S.menu) return null;
+    for (const e of els) { const rc = e.el.getBoundingClientRect(); if (S.pos.x >= rc.left && S.pos.x <= rc.right) return e; }
+    return null;
+  }
+  function previewLogic(inDock, inPrev, now) {
+    if (S.cfg.dockPreview === false || S.drag || S.menu) { if (S.prevKey) closePreview(true); return; }
+    const hi = inDock ? hoveredItem() : null;
+    if (inPrev) { S.prevLeave = 0; clearTimeout(S.prevTimer); S.prevTimer = 0; S.prevWant = null; return; }
+    if (hi && hi.nwins) {
+      S.prevLeave = 0;
+      if (S.prevKey === hi.key) { S.prevWant = null; clearTimeout(S.prevTimer); S.prevTimer = 0; return; }
+      if (S.prevWant === hi.key) return;
+      S.prevWant = hi.key; clearTimeout(S.prevTimer);
+      S.prevTimer = setTimeout(() => { S.prevTimer = 0; const cur = hoveredItem(); if (cur && cur.key === S.prevWant) openPreview(cur); }, S.prevKey ? 60 : 380);
+      return;
+    }
+    S.prevWant = null; clearTimeout(S.prevTimer); S.prevTimer = 0;
+    if (S.prevKey) { if (!S.prevLeave) S.prevLeave = now; else if (now - S.prevLeave > 280) closePreview(false); }
+  }
+  function closePreview() { clearTimeout(S.prevTimer); S.prevTimer = 0; S.prevKey = null; S.prevLeave = 0; S.prevWant = null; prevEl.hidden = true; prevEl.textContent = ''; }
+  function openPreview(e) {
+    S.prevKey = e.key; S.prevLeave = 0; tipEl.hidden = true;
+    prevEl.hidden = false; prevEl.textContent = '';
+    paintPreview(e, true);
+    api.previews(e.key).then(m => {
+      if (!m || typeof m !== 'object') return;
+      for (const k of Object.keys(m)) if (typeof m[k] === 'string' && /^data:image\/(jpeg|png);base64,/.test(m[k])) S.thumbs[k] = m[k];
+      const cur = els.find(x => x.key === S.prevKey); if (cur) paintPreview(cur);
+    }).catch(() => {});
+  }
+  function paintPreview(e, place) {
+    const ws = (e.wins || []).slice(0, 6);
+    prevEl.textContent = '';
+    for (const w of ws) {
+      const c = mk('div', 'p-card' + (w.fg ? ' active' : ''));
+      const head = mk('div', 'p-head'), t = mk('span', 'p-title'), x = mk('button', 'p-x');
+      t.textContent = w.title || e.name; x.textContent = '×'; x.setAttribute('aria-label', 'Cerrar');
+      x.addEventListener('click', ev => { ev.stopPropagation(); api.closeWin(w.h); });
+      head.append(t, x);
+      const img = mk('div', 'p-img'), th = S.thumbs[String(w.h)];
+      if (w.min) img.textContent = 'Minimizada';
+      else if (th) { const i = mk('img'); i.src = th; i.alt = ''; i.draggable = false; img.append(i); }
+      else img.textContent = '…';
+      c.append(head, img);
+      c.addEventListener('click', () => { api.focus(w.h); closePreview(); });
+      prevEl.append(c);
+    }
+    // se coloca centrada sobre el icono, sin salirse de la pantalla
+    const rc = e.el.getBoundingClientRect(), dr = dockEl.getBoundingClientRect();
+    const w = Math.min(innerWidth - 16, prevEl.offsetWidth || ws.length * 212 + 20);
+    const left = Math.max(8, Math.min(innerWidth - w - 8, rc.left + rc.width / 2 - w / 2));
+    prevEl.style.left = left + 'px'; prevEl.style.bottom = (innerHeight - dr.top + 10) + 'px';
+  }
 
   /* ---------- zoom con muelle ---------- */
   let raf = 0, lastT = 0;
@@ -134,7 +197,7 @@
       if (e.el.style.width !== px2) { e.el.style.width = px2; e.el.style.height = px2; }
       if (active && px >= rc.left && px <= rc.right) tipFor = { e, rc };
     }
-    if (tipFor && !S.drag && !S.menu) {
+    if (tipFor && !S.drag && !S.menu && !S.prevKey) {
       tipEl.textContent = tipFor.e.name; tipEl.hidden = false;
       tipEl.style.left = (tipFor.rc.left + tipFor.rc.width / 2) + 'px';
       tipEl.style.bottom = (innerHeight - tipFor.rc.top + 8) + 'px';
@@ -210,6 +273,7 @@
   addEventListener('pointercancel', endPress, true);
   document.addEventListener('contextmenu', e => {
     e.preventDefault();
+    if (e.target.closest('#prev')) return;
     const it = e.target.closest('.d-item');
     const rec = it && els.find(x => x.el === it);
     S.menu = true; api.menu(rec ? rec.key : null); tipEl.hidden = true;

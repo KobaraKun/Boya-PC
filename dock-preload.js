@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld('dock', {
   click: k => ipcRenderer.send('dock-click', k),
   reorder: list => ipcRenderer.send('dock-reorder', list),
   menu: p => ipcRenderer.send('dock-menu', p),
-  add: () => ipcRenderer.send('dock-add')
+  add: () => ipcRenderer.send('dock-add'),
+  previews: k => ipcRenderer.invoke('dock-previews', k),
+  focus: h => ipcRenderer.send('dock-focus', h),
+  closeWin: h => ipcRenderer.send('dock-closewin', h)
 });
