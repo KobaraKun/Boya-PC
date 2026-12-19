@@ -293,6 +293,7 @@ function settings() {
     dockScreens: c.dockScreens === 'main' ? 'main' : 'all',
     dockOther: c.dockOther === 'all' ? 'all' : 'local',
     hideFullscreen: c.hideFullscreen !== false,
+    remoteCfg: c.remoteCfg !== false,
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -359,6 +360,7 @@ function cleanPatch(p) {
   if (['main', 'all'].includes(p.dockScreens)) o.dockScreens = p.dockScreens;
   if (['local', 'all'].includes(p.dockOther)) o.dockOther = p.dockOther;
   if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
+  if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -425,6 +427,86 @@ function applySettings(raw) {
   if (patch.autostart !== undefined) applyAutostart(patch.autostart);
   place(); applyDock(); sendConfig(); rebuildMenu();
   return { settings: settings() };
+}
+
+// ---- control remoto de ajustes desde Boya Móvil (mensajes cfg-get / cfg-set del enlace cifrado) ----
+// El móvil recibe un esquema (qué ajustes hay, de qué tipo y con qué opciones) y los valores actuales, y devuelve
+// cambios que pasan por la misma validación (cleanPatch) que los de la ventana de ajustes. Solo entran estas claves:
+// NO se pueden tocar desde el móvil los atajos, los repositorios de actualización, las rutas de apps y favoritos,
+// las apps bloqueadas, el orden de pestañas, la clave del enlace ni el cortafuegos.
+const TABS_LBL = [['Sonido', 'sound'], ['Brillo', 'bright'], ['Salida', 'output'], ['Conexiones', 'conn'], ['Apps', 'apps'], ['Lanzador', 'launcher'], ['Móvil', 'phone'], ['Equipo', 'system']];
+const SW = (k, l) => ({ k, t: 'bool', l });
+const SG = (k, l, o) => ({ k, t: 'seg', l, o });
+const NM = (k, l, min, max, step, f, u) => ({ k, t: 'num', l, min, max, step, f, u });
+const REMOTE_SCHEMA = [
+  { id: 'look', t: 'Aspecto', items: [
+    SG('theme', 'Tema', [['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Alto contraste', 'contrast'], ['Auto (hora)', 'auto-time'], ['Auto (sistema)', 'auto-system']]),
+    SG('accent', 'Color de acento', [['Auto (portada)', 'auto'], ['Violeta', 'violet'], ['Azul', 'blue'], ['Verde', 'green'], ['Rosa', 'pink'], ['Naranja', 'orange'], ['Rojo', 'red'], ['Personalizado', 'custom']]),
+    NM('hue', 'Tono personalizado', 0, 359, 1, 1, '°'),
+    NM('glass', 'Transparencia del cristal', 0.3, 0.95, 0.01, 0.01, '%'),
+    SG('shape', 'Forma', [['Redonda', 'round'], ['Cuadrada', 'square']]),
+    SG('anim', 'Animaciones', [['Normal', 'normal'], ['Rápidas', 'fast'], ['Sin animar', 'off']]),
+    SG('scale', 'Tamaño', [['Pequeño', 0.85], ['Normal', 1], ['Grande', 1.2], ['Muy grande', 1.4]]),
+    SG('musicStyle', 'Estilo del panel de música', [['Now Bar', 'now'], ['Clásico', 'classic']]),
+    SG('coverStyle', 'Portada', [['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']]),
+    SW('edgeShine', 'Brillo en el borde'), SW('lyrics', 'Mostrar letra de canciones')] },
+  { id: 'pos', t: 'Posición', items: [
+    SG('pos', 'Posición en la pantalla', [['Centro', 'center'], ['Izquierda', 'left'], ['Derecha', 'right']]),
+    NM('topOffset', 'Separación del borde superior', 0, 120, 1, 1, ' px'),
+    SG('display', 'Pantalla de la isla', [['Principal', 0], ['Pantalla 2', 1]])] },
+  { id: 'behav', t: 'Comportamiento', items: [
+    SG('expandOn', 'Abrir la isla', [['Al hacer clic', 'click'], ['Al pasar el ratón', 'hover']]),
+    NM('collapseMs', 'Cerrarse tras', 0, 60000, 500, 1000, ' s'),
+    SW('wheelVolume', 'Rueda del ratón = volumen'), SW('hideIdle', 'Ocultar la isla si no suena nada'),
+    SW('hideFullscreen', 'Esconder con apps a pantalla completa'), SW('autostart', 'Iniciar con Windows')] },
+  { id: 'tabs', t: 'Pestañas visibles', items: [{ k: 'hiddenTabs', t: 'multi', l: 'Pestañas', inv: true, o: TABS_LBL }] },
+  { id: 'compact', t: 'Isla compacta', items: [
+    SG('compactInfo', 'Texto', [['Título y artista', 'both'], ['Título', 'title'], ['Artista', 'artist']]),
+    SG('compactWidth', 'Ancho', [['Estrecha', 'narrow'], ['Normal', 'normal'], ['Ancha', 'wide']]),
+    SG('pauseInfo', 'En pausa muestra', [['Canción', 'song'], ['Reloj', 'clock']]),
+    SW('compactCover', 'Portada'), SW('compactEq', 'Ecualizador'), SW('compactClock', 'Reloj'),
+    SG('clockFmt', 'Formato de hora', [['24 h', '24'], ['12 h', '12']]), SW('clockSec', 'Mostrar segundos'),
+    SG('compactBattery', 'Batería del PC', [['No', 'off'], ['En pausa', 'idle'], ['Siempre', 'always']]),
+    SG('phoneBattery', 'Batería del móvil', [['No', 'off'], ['En pausa', 'idle'], ['Siempre', 'always']])] },
+  { id: 'alerts', t: 'Avisos', items: [
+    SG('toastMs', 'Duración de los avisos', [['2 s', 2000], ['3,5 s', 3500], ['6 s', 6000], ['10 s', 10000], ['Hasta clic', 0]]),
+    SW('toastSong', 'Aviso al cambiar de canción'), SW('toastAudio', 'Avisos de volumen/dispositivo de audio'), SW('toastPhone', 'Avisos del móvil'),
+    SW('toastDevices', 'Avisos de dispositivos'), SW('lowBattery', 'Aviso de batería baja'),
+    SW('showVolume', 'Barra de volumen'), SW('showBright', 'Barra de brillo'), SW('showWifi', 'Icono de Wi-Fi'), SW('showBt', 'Icono de Bluetooth')] },
+  { id: 'dock', t: 'Dock', items: [
+    SG('dock', 'Dock', [['Apagado', 'off'], ['Auto-ocultar', 'auto'], ['Siempre visible', 'always']]),
+    SG('dockSize', 'Tamaño', [['Pequeño', 'small'], ['Normal', 'normal'], ['Grande', 'large']]),
+    SW('dockRunning', 'Mostrar las apps abiertas'), SW('dockPreview', 'Vista previa de ventanas'),
+    SG('dockScreens', 'Pantallas', [['Solo la principal', 'main'], ['Todas', 'all']]),
+    SG('dockOther', 'En las otras pantallas', [['Solo apps de esa pantalla', 'local'], ['Todas las del dock', 'all']])] },
+  { id: 'apps', t: 'Apps (volumen)', items: [SW('appsOnlyActive', 'Solo apps con sonido'), SW('appsIcons', 'Mostrar iconos')] },
+  { id: 'phone', t: 'Avisos del móvil', items: [{ k: 'phoneBlockWords', t: 'list', l: 'Palabras que bloquean un aviso', max: 30, len: 40 }] },
+  { id: 'sys', t: 'Idioma y actualizaciones', items: [
+    SG('lang', 'Idioma', [['Español', 'es'], ['English', 'en']]),
+    SW('updateCheck', 'Buscar actualizaciones'), SW('updateAuto', 'Instalar actualizaciones solas')] }
+];
+const REMOTE_KEYS = new Set(REMOTE_SCHEMA.flatMap(g => g.items.map(i => i.k)));
+function remoteSchema() {
+  const n = Math.max(1, Math.min(10, screen.getAllDisplays().length));
+  return REMOTE_SCHEMA.map(g => ({ id: g.id, t: g.t, items: g.items.map(it => it.k === 'display' ? { ...it, o: Array.from({ length: n }, (_, i) => [i ? `Pantalla ${i + 1}` : 'Principal', i]) } : it) }));
+}
+function remoteValues() {
+  const s = settings(), o = {};
+  for (const k of REMOTE_KEYS) o[k] = s[k];
+  return o;
+}
+function remoteCfg(msg) {
+  if (settings().remoteCfg === false) return { disabled: true };
+  let err = '';
+  if (msg.type === 'cfg-set' && msg.patch && typeof msg.patch === 'object' && !Array.isArray(msg.patch)) {
+    const patch = {};
+    for (const k of Object.keys(msg.patch).slice(0, 80)) if (REMOTE_KEYS.has(k)) patch[k] = msg.patch[k];
+    if (Object.keys(patch).length) { const r = applySettings(patch); if (r && r.error) err = String(r.error).slice(0, 200); }
+  }
+  const out = { values: remoteValues() };
+  if (msg.type === 'cfg-get') out.schema = remoteSchema();
+  if (err) out.error = err;
+  return out;
 }
 
 function sendConfig() { send('config', settings()); pushDock(); }
@@ -852,6 +934,7 @@ app.whenReady().then(() => {
   ntfy.on('status', c => send('phone-status', { connected: c }));
   ntfy.configure(phoneCfg());
   link.on('notif', n => { const t = linkToast(n); deliverPhone(t, n); if (phoneAllowed(n)) noteRecent(n, t); });
+  link.cfgHandler = remoteCfg;
   link.on('gone', g => dropRecent(g.nid));
   link.on('share', sh => {
     lastShared = { text: sh.text, t: Date.now() };

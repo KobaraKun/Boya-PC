@@ -1155,6 +1155,8 @@
       const L = S.link || {};
       const stBox = el('div', 'lstat'); stBox.append(el('i', 'bdot ' + (L.paired && L.listening ? 'ok' : '')), el('span', '', linkText(L)));
       setList.append(row('Estado', stBox));
+      setList.append(row('Dejar que el móvil cambie estos ajustes', sw(ST.remoteCfg !== false, v => save({ remoteCfg: v }))));
+      setList.append(el('div', 'set-note', 'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.'));
       const lAct = el('div', 'set-actions');
       const showQr = async () => {
         const r = await api.linkPair(); S.link = r; S.qr = r.payload; S.qrAt = Date.now();
