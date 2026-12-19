@@ -357,6 +357,13 @@ html[data-theme="contrast"] #island[data-mstyle="now"][data-mode="expanded"][dat
 #island[data-mstyle="now"][data-mode="expanded"][data-panel="music"][data-music="nolyrics"],
 #island[data-mstyle="now"][data-lyrics-off="true"][data-mode="expanded"][data-panel="music"][data-music="nolyrics"] { height: calc(var(--nb-art) + 130px); min-height: 262px; }
 
+/* nada sonando: se queda como siempre (sin portada ni rejilla) */
+#island[data-mstyle="now"][data-music="none"] .m-top { display: flex; }
+#island[data-mstyle="now"][data-music="none"] .m-art, #island[data-mstyle="now"][data-music="none"][data-lyrics-off="true"] .m-art { display: none; }
+#island[data-mstyle="now"][data-music="none"] .title { font-size: 16px; }
+#island[data-mstyle="now"][data-music="none"] .artist { font-size: 14px; }
+#island[data-mstyle="now"][data-music="none"] .app { display: none; }
+
 /* ---- equipo ---- */
 .sys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 14px; }
 .sys-card { padding: 12px 14px; border-radius: var(--r-chip); background: rgba(var(--ink), .08); display: flex; flex-direction: column; gap: 6px; min-width: 0; }

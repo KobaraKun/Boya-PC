@@ -1,7 +1,7 @@
 {
   "name": "boya",
   "productName": "Boya",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Boya: isla flotante para Windows con música, volumen, avisos del móvil y más",
   "author": "Boya",
   "main": "main.js",
