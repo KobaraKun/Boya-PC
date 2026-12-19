@@ -67,7 +67,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null;
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null;
     this.lastSeen = 0; this.count = 0; this.ids = new Set(); this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -201,10 +201,11 @@ class LinkServer extends EventEmitter {
         }
         if (changed || !wasOnline) this.emit('status', this.status());
         return;
-      } else if (msg.type === 'cfg-get' || msg.type === 'cfg-set') {
-        // Control remoto de ajustes (el móvil lee/cambia los ajustes de Boya). Lo resuelve main.js con una lista blanca.
+      } else if (msg.type === 'cfg-get' || msg.type === 'cfg-set' || msg.type === 'act-get' || msg.type === 'act') {
+        // Control remoto (el móvil lee/cambia los ajustes de Boya y manda acciones). Lo resuelve main.js con listas blancas.
         let out = null;
-        try { out = this.cfgHandler ? this.cfgHandler(msg) : null; } catch { out = null; }
+        const h = msg.type.startsWith('cfg') ? this.cfgHandler : this.actHandler;
+        try { out = h ? h(msg) : null; } catch { out = null; }
         if (!out || typeof out !== 'object') return this._reply(res, 400);
         if (changed || !wasOnline) this.emit('status', this.status());
         return this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));

@@ -294,6 +294,7 @@ function settings() {
     dockOther: c.dockOther === 'all' ? 'all' : 'local',
     hideFullscreen: c.hideFullscreen !== false,
     remoteCfg: c.remoteCfg !== false,
+    remoteAct: c.remoteAct !== false,
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -361,6 +362,7 @@ function cleanPatch(p) {
   if (['local', 'all'].includes(p.dockOther)) o.dockOther = p.dockOther;
   if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
   if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
+  if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -925,6 +927,38 @@ app.whenReady().then(() => {
     send('toast', { title: on ? (en ? 'Device connected' : 'Dispositivo conectado') : (en ? 'Device disconnected' : 'Dispositivo desconectado'), text: name, icon: ICONS[m.cls] || '🔌', ms: 3500 });
   });
   bridge.on('status', st => { lastBridge = st; send('bridge-status', st); });
+  // ---- acciones remotas desde el móvil (act-get / act): lista cerrada, con su propio interruptor ----
+  let lastAudio = { vol: -1, mute: false }, lastBright = { supported: false, value: 0 };
+  bridge.on('audio', m => { if (m && typeof m.vol === 'number') lastAudio = { vol: m.vol, mute: !!m.mute }; });
+  bridge.on('bright', m => { if (m) lastBright = { supported: !!m.supported, value: Number.isFinite(m.value) ? m.value : 0 }; });
+  const TAB_NAMES = { music: 'Música', sound: 'Sonido', bright: 'Brillo', output: 'Salida', conn: 'Conexiones', apps: 'Apps', launcher: 'Lanzador', phone: 'Móvil', system: 'Equipo', settings: 'Ajustes' };
+  const appId = f => crypto.createHash('sha1').update(String(f.path || '')).digest('hex').slice(0, 12);
+  const actState = () => {
+    const c = settings(), m = lastMedia && lastMedia.has ? lastMedia : null;
+    const clean = t => String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120);
+    return {
+      state: { has: !!m, playing: !!m && m.status === 'Playing', title: m ? clean(m.title) : '', artist: m ? clean(m.artist) : '', vol: lastAudio.vol, mute: lastAudio.mute, bright: lastBright.supported ? Math.round(lastBright.value) : -1 },
+      tabs: c.tabOrder.filter(t => TAB_NAMES[t] && !c.hiddenTabs.includes(t) && !(t === 'bright' && !lastBright.supported)).map(t => [TAB_NAMES[t], t]),
+      apps: favs().slice(0, 40).map(f => [clean(f.name).slice(0, 60), appId(f)])
+    };
+  };
+  link.actHandler = msg => {
+    if (settings().remoteAct === false) return { disabled: true };
+    if (msg.type === 'act') {
+      const a = msg.act, v = msg.arg;
+      if (a === 'playpause' || a === 'next' || a === 'prev') bridge.send(a);
+      else if (a === 'vol' && typeof v === 'number' && Number.isFinite(v)) { const x = Math.min(1, Math.max(0, v)), wasMuted = lastAudio.mute; bridge.send('vol ' + x.toFixed(3)); if (x > 0 && wasMuted) bridge.send('mute 0'); lastAudio = { vol: x, mute: x > 0 ? false : wasMuted }; }
+      else if (a === 'mute' && typeof v === 'boolean') { bridge.send('mute ' + (v ? 1 : 0)); lastAudio.mute = v; }
+      else if (a === 'bright' && typeof v === 'number' && Number.isFinite(v) && lastBright.supported) { const x = Math.round(Math.min(100, Math.max(0, v))); bridge.send('bright ' + x); lastBright.value = x; }
+      else if (a === 'island') send('toggle');
+      else if (a === 'tab' && typeof v === 'string' && TAB_NAMES[v] && !settings().hiddenTabs.includes(v)) send('open-panel', v);
+      else if (a === 'launch' && typeof v === 'string' && /^[0-9a-f]{12}$/.test(v)) {
+        const f = favs().find(x => appId(x) === v);   // solo apps que ya están fijadas en Boya; el móvil nunca manda rutas
+        if (f && f.path) shell.openPath(f.path).then(err => { if (err) console.error('No se pudo abrir:', err); });
+      }
+    }
+    return actState();
+  };
   bridge.start();
   { // tema privado aleatorio la primera vez
     const c = readCfg();

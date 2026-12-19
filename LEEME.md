@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.16.0 — acciones desde el móvil, y ajustes plegados
+- **Acciones desde Boya Móvil** (1.5.0): pausa/siguiente/anterior, volumen y silencio, brillo, abrir o cerrar la isla, saltar a una pestaña y abrir las apps que tengas fijadas en Boya. Lista cerrada: el móvil no puede apagar, borrar ni abrir rutas cualquiera (para abrir una app solo manda un identificador de una app ya fijada).
+- Se puede apagar en **Ajustes → Boya Móvil → «Dejar que el móvil controle el PC»** (independiente del control de ajustes).
+- Al abrir **Ajustes**, todos los grupos arrancan plegados (antes «Aspecto» salía siempre abierto).
+
 ## 0.15.1 — arreglo del panel de música sin nada sonando
 - Con el estilo Now Bar y sin música, el panel mostraba una portada enorme recortada que tapaba el texto. Ahora vuelve a verse «Nada sonando» como siempre.
 

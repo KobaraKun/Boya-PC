@@ -51,6 +51,8 @@
     'Estilo del panel de música': 'Music panel style', 'Clásico': 'Classic',
     'Dejar que el móvil cambie estos ajustes': 'Let the phone change these settings',
     'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.': 'From Boya Mobile ("Remote control" screen). It cannot touch shortcuts, update repositories, app paths or the link key.',
+    'Dejar que el móvil controle el PC': 'Let the phone control the PC',
+    'Música, volumen, brillo, abrir la isla, cambiar de pestaña y abrir las apps que tengas fijadas en Boya. Nada de apagar, borrar ni abrir otras rutas.': 'Music, volume, brightness, opening the island, switching tabs and opening the apps pinned in Boya. No shutting down, deleting or opening other paths.',
     'Ocultar esta app': 'Hide this app', 'Ocultar la isla si no suena nada': 'Hide the island when nothing is playing', 'Opacidad del fondo': 'Background opacity', 'Orden de las pestañas': 'Tab order',
     'Oscuro': 'Dark', 'Pantalla': 'Display', 'Para ocultar una app (por ejemplo «Sonidos del sistema»), pulsa la ✕ que sale al pasar el ratón por su fila.': 'To hide an app (e.g. “System sounds”), click the ✕ that appears when hovering its row.',
     'Parado por un fallo': 'Stopped by an error', 'Pegada': 'Flush', 'Pequeña': 'Small', 'Pestañas visibles': 'Visible tabs', 'Portada': 'Cover', 'Posición': 'Position', 'Principal': 'Primary',

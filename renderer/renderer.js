@@ -1156,6 +1156,8 @@
       const stBox = el('div', 'lstat'); stBox.append(el('i', 'bdot ' + (L.paired && L.listening ? 'ok' : '')), el('span', '', linkText(L)));
       setList.append(row('Estado', stBox));
       setList.append(row('Dejar que el móvil cambie estos ajustes', sw(ST.remoteCfg !== false, v => save({ remoteCfg: v }))));
+      setList.append(row('Dejar que el móvil controle el PC', sw(ST.remoteAct !== false, v => save({ remoteAct: v }))));
+      setList.append(el('div', 'set-note', 'Música, volumen, brillo, abrir la isla, cambiar de pestaña y abrir las apps que tengas fijadas en Boya. Nada de apagar, borrar ni abrir otras rutas.'));
       setList.append(el('div', 'set-note', 'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.'));
       const lAct = el('div', 'set-actions');
       const showQr = async () => {
@@ -1296,7 +1298,7 @@
   }
   // Cada grupo de ajustes es un desplegable (la lista era enorme). Recuerda cuáles están abiertos mientras Boya está en marcha.
   function foldGroups() {
-    const open = S.openGroups || (S.openGroups = new Set(['Aspecto']));
+    const open = S.openGroups || (S.openGroups = new Set());
     let body = null;
     for (const k of [...setList.children]) {
       if (k.classList.contains('set-group')) {
