@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.13.0 — se esconde con apps a pantalla completa
+- Cuando hay un juego, un vídeo, una presentación o una web en F11 a pantalla completa, **la isla y el dock de esa pantalla se esconden solos** y vuelven al salir. Con dos pantallas, solo se esconde lo que está en la pantalla donde está la app. Un programa simplemente maximizado no cuenta.
+- Se activa/desactiva en **Ajustes → Comportamiento → «Esconder con apps a pantalla completa»** (activado por defecto). Lo vigila el mismo lector de ventanas del dock, en un proceso aparte.
+
 ## 0.12.1 — ajustes desplegables
 - Cada grupo de Ajustes (Aspecto, Dock, Boya Móvil, Actualizaciones…) es ahora un desplegable. Al abrir los ajustes solo está abierto «Aspecto»; Boya recuerda los que abras mientras esté en marcha, y se manejan también con el teclado (Intro o espacio).
 

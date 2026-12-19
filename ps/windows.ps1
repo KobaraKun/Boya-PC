@@ -1,6 +1,6 @@
 # Lista de ventanas abiertas para el dock de Boya (proceso aparte: si falla, el resto de Boya no se entera).
-# Emite JSON por lineas {"type":"wins","list":[...]} y recibe ordenes por stdin:
-#   list on|off · self <pid de Boya> · focus <hwnd> · min <hwnd> · close <hwnd>
+# Emite JSON por lineas {"type":"wins","list":[...]} y {"type":"fs","on":true,"x":..,"y":..} (app a pantalla completa) y recibe ordenes por stdin:
+#   list on|off · fs on|off · self <pid de Boya> · focus <hwnd> · min <hwnd> · close <hwnd>
 $ErrorActionPreference = 'Continue'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8
@@ -22,6 +22,7 @@ public delegate bool WinEnumProc(IntPtr hWnd, IntPtr lParam);
 
 public static class BoyaWin {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public int dwFlags; }
   [DllImport("user32.dll")] static extern bool EnumWindows(WinEnumProc cb, IntPtr lp);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, WinEnumProc cb, IntPtr lp);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -45,6 +46,9 @@ public static class BoyaWin {
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder sb, ref int size);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int size);
 
   static Dictionary<uint, string> pathCache = new Dictionary<uint, string>();
@@ -153,6 +157,33 @@ public static class BoyaWin {
     return sb.ToString();
   }
 
+  // ¿La ventana en primer plano ocupa toda su pantalla (juego, vídeo, F11, presentación)? Devuelve "x,y" del centro
+  // de esa pantalla, o "" si no. Una ventana maximizada normal no cuenta (tiene barra de título y no tapa la barra de tareas).
+  public static string Fullscreen(uint selfPid) {
+    IntPtr h = GetForegroundWindow();
+    if (h == IntPtr.Zero || !IsWindowVisible(h) || IsIconic(h)) return "";
+    string cls = Cls(h);
+    if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" || cls == "MultitaskingViewFrame" ||
+        cls == "XamlExplorerHostIslandWindow" || cls == "ForegroundStaging" || cls == "TaskSwitcherWnd" || cls == "Windows.UI.Core.CoreWindow") return "";
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    if (pid == selfPid) return "";
+    string exe = PathOf(pid).ToLowerInvariant();
+    if (exe.EndsWith("\\explorer.exe") || exe.EndsWith("\\shellexperiencehost.exe") || exe.EndsWith("\\startmenuexperiencehost.exe") ||
+        exe.EndsWith("\\searchhost.exe") || exe.EndsWith("\\textinputhost.exe")) return "";
+    IntPtr m = MonitorFromWindow(h, 2);
+    MONITORINFO mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+    if (m == IntPtr.Zero || !GetMonitorInfo(m, ref mi)) return "";
+    RECT b = mi.rcMonitor, r;
+    if (!GetWindowRect(h, out r)) return "";
+    bool covers = r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
+    bool caption = (GetWindowLong(h, -16) & 0xC00000) == 0xC00000;
+    int st = 0;
+    bool notify = false;
+    try { if (SHQueryUserNotificationState(out st) == 0) notify = (st == 3 || st == 4); } catch (Exception) { }
+    if ((covers && !caption) || (notify && covers)) return ((b.Left + b.Right) / 2) + "," + ((b.Top + b.Bottom) / 2);
+    return "";
+  }
+
   public static bool Focus(long hv) {
     IntPtr h = new IntPtr(hv);
     if (!IsWindow(h)) return false;
@@ -177,6 +208,9 @@ try { [BoyaWin]::Init() } catch { Log "Init: $_" }
 [Console]::Out.WriteLine('{"type":"ready"}')
 
 $on = $false
+$fsOn = $false
+$fsLast = $null
+$fsDue = 0
 $self = [uint32]0
 $last = ''
 $due = 0
@@ -190,6 +224,7 @@ while ($true) {
     try {
       switch ($p[0]) {
         'list'  { $on = ($arg -eq 'on'); $last = ''; $due = 0 }
+        'fs'    { $fsOn = ($arg -eq 'on'); $fsLast = $null; $fsDue = 0 }
         'self'  { $self = [uint32]$arg }
         'focus' { $null = [BoyaWin]::Focus([long]$arg); $due = 0 }
         'min'   { [BoyaWin]::Minimize([long]$arg); $due = 0 }
@@ -204,6 +239,17 @@ while ($true) {
       if ($j -ne $last) { $last = $j; [Console]::Out.WriteLine('{"type":"wins","list":' + $j + '}') }
     } catch { Log "lista: $_" }
     $due = $sw.ElapsedMilliseconds + 700
+  }
+  if ($fsOn -and $sw.ElapsedMilliseconds -ge $fsDue) {
+    try {
+      $f = [BoyaWin]::Fullscreen($self)
+      if ($f -ne $fsLast) {
+        $fsLast = $f
+        if ($f -eq '') { [Console]::Out.WriteLine('{"type":"fs","on":false}') }
+        else { $xy = $f -split ','; [Console]::Out.WriteLine('{"type":"fs","on":true,"x":' + $xy[0] + ',"y":' + $xy[1] + '}') }
+      }
+    } catch { Log "pantalla completa: $_" }
+    $fsDue = $sw.ElapsedMilliseconds + 400
   }
   Start-Sleep -Milliseconds 100
 }

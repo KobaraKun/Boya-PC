@@ -8,7 +8,7 @@ const EventEmitter = require('events');
 const MAX_FAILS = 3, QUICK_MS = 8000;
 
 class WinWatcher extends EventEmitter {
-  constructor() { super(); this.proc = null; this.want = false; this.fails = 0; this.startedAt = 0; this.timer = 0; this.failed = false; }
+  constructor() { super(); this.modes = { list: false, fs: false }; this.proc = null; this.want = false; this.fails = 0; this.startedAt = 0; this.timer = 0; this.failed = false; }
 
   start() {
     this.want = true;
@@ -23,8 +23,9 @@ class WinWatcher extends EventEmitter {
     readline.createInterface({ input: proc.stdout }).on('line', line => {
       if (this.proc !== proc) return;
       let msg; try { msg = JSON.parse(line); } catch { return; }
-      if (msg.type === 'ready') { this.send('self ' + process.pid); this.send('list on'); }
+      if (msg.type === 'ready') { this.send('self ' + process.pid); this.sendModes(); }
       else if (msg.type === 'wins' && Array.isArray(msg.list)) this.emit('wins', msg.list);
+      else if (msg.type === 'fs') this.emit('fs', { on: !!msg.on, x: Number(msg.x), y: Number(msg.y) });
     });
     proc.stderr.on('data', d => String(d).split(/\r?\n/).filter(Boolean).forEach(l => console.error('[ps-win]', l.trim())));
     let done = false;
@@ -32,8 +33,19 @@ class WinWatcher extends EventEmitter {
     proc.on('error', fin); proc.on('exit', fin);
   }
 
+  // list = lista de ventanas abiertas (dock) · fs = aviso de «hay una app a pantalla completa» (ocultar Boya)
+  setModes(m) {
+    this.modes = { list: !!(m && m.list), fs: !!(m && m.fs) };
+    if (!this.modes.list && !this.modes.fs) { this.stop(); return; }
+    this.want = true;
+    if (!this.proc) this.start(); else this.sendModes();
+    if (!this.modes.list) this.emit('wins', []);
+    if (!this.modes.fs) this.emit('fs', { on: false });
+  }
+  sendModes() { this.send('list ' + (this.modes.list ? 'on' : 'off')); this.send('fs ' + (this.modes.fs ? 'on' : 'off')); }
+
   after() {
-    this.emit('wins', []);
+    this.emit('wins', []); this.emit('fs', { on: false });
     if (!this.want) return;
     this.fails = Date.now() - this.startedAt < QUICK_MS ? this.fails + 1 : 0;
     if (this.fails >= MAX_FAILS) { this.failed = true; console.error('Ventanas: el lector de ventanas falla; el dock no mostrará apps abiertas.'); return; }
@@ -46,7 +58,7 @@ class WinWatcher extends EventEmitter {
     this.want = false; clearTimeout(this.timer);
     const p = this.proc; this.proc = null; this.failed = false; this.fails = 0;
     if (p) { try { p.kill(); } catch {} }
-    this.emit('wins', []);
+    this.emit('wins', []); this.emit('fs', { on: false });
   }
 }
 

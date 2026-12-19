@@ -1067,6 +1067,8 @@
     setList.append(row('Rueda del ratón = volumen', sw(ST.wheelVolume === true, v => save({ wheelVolume: v }))));
     setList.append(row('Ocultar la isla si no suena nada', sw(ST.hideIdle === true, v => save({ hideIdle: v }))));
     setList.append(el('div', 'set-note', 'La rueda actúa sobre la isla cerrada. Si la ocultas, vuelve con los avisos o con el atajo.'));
+    setList.append(row('Esconder con apps a pantalla completa', sw(ST.hideFullscreen !== false, v => save({ hideFullscreen: v }))));
+    setList.append(el('div', 'set-note', 'Con un juego, un vídeo o F11 a pantalla completa, la isla y el dock de esa pantalla se esconden y vuelven solos al salir.'));
 
     group('Apps (volumen por aplicación)');
     setList.append(row('Mostrar solo las que suenan', sw(ST.appsOnlyActive === true, v => save({ appsOnlyActive: v }))));

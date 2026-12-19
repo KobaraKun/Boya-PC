@@ -46,6 +46,8 @@
     'Mostrar solo las que suenan': 'Show only apps playing sound', 'Muy separada': 'Far', 'Móvil': 'Phone', 'Música': 'Music', 'Música y Ajustes siempre se ven.': 'Music and Settings are always visible.',
     'Música y volumen': 'Music and volume', 'Nada sonando': 'Nothing playing', 'Naranja': 'Orange', 'Ninguna': 'None', 'Ninguna aplicación está usando audio ahora.': 'No app is using audio right now.',
     'No se pudo enviar. ¿Hay internet?': 'Could not send. Is there internet?', 'No se pudo guardar el cambio.': 'Could not save the change.', 'Normales': 'Normal', 'Nunca': 'Never',
+    'Esconder con apps a pantalla completa': 'Hide with fullscreen apps',
+    'Con un juego, un vídeo o F11 a pantalla completa, la isla y el dock de esa pantalla se esconden y vuelven solos al salir.': 'With a game, video or F11 fullscreen, the island and the dock on that screen hide and come back by themselves when you leave.',
     'Ocultar esta app': 'Hide this app', 'Ocultar la isla si no suena nada': 'Hide the island when nothing is playing', 'Opacidad del fondo': 'Background opacity', 'Orden de las pestañas': 'Tab order',
     'Oscuro': 'Dark', 'Pantalla': 'Display', 'Para ocultar una app (por ejemplo «Sonidos del sistema»), pulsa la ✕ que sale al pasar el ratón por su fila.': 'To hide an app (e.g. “System sounds”), click the ✕ that appears when hovering its row.',
     'Parado por un fallo': 'Stopped by an error', 'Pegada': 'Flush', 'Pequeña': 'Small', 'Pestañas visibles': 'Visible tabs', 'Portada': 'Cover', 'Posición': 'Position', 'Principal': 'Primary',

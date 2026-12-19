@@ -172,7 +172,7 @@ function createDockFor(d) {
   w.setIgnoreMouseEvents(true, { forward: true });
   w.loadFile(path.join(__dirname, 'renderer', 'dock.html'));
   placeDock(r);
-  w.webContents.once('did-finish-load', () => { placeDock(r); pushDock(); try { w.showInactive(); w.setSkipTaskbar(true); } catch {} });
+  w.webContents.once('did-finish-load', () => { placeDock(r); pushDock(); try { if (!dockHiddenByFs(r.id)) w.showInactive(); w.setSkipTaskbar(true); } catch {} });
   w.on('closed', () => { if (docks.get(d.id) === r) docks.delete(d.id); });
   w.webContents.on('render-process-gone', () => { setTimeout(() => { try { if (!w.isDestroyed()) w.webContents.reload(); } catch {} }, 1000); });
   startDockTimer();
@@ -188,8 +188,31 @@ function applyDock() {
   for (const [id, r] of [...docks]) if (!want.has(id)) { docks.delete(id); try { r.win.close(); } catch {} }
   for (const [id, d] of want) { if (!docks.has(id)) createDockFor(d); else placeDock(docks.get(id)); }
   if (!docks.size) { clearInterval(dockTimer); dockTimer = null; }
-  if (dockWatch) { if (docks.size && c.dockRunning) dockWatch.start(); else dockWatch.stop(); }
+  if (dockWatch) dockWatch.setModes({ list: docks.size > 0 && c.dockRunning, fs: c.hideFullscreen });
   pushDock();
+  applyFs();
+}
+// Si hay una app a pantalla completa (juego, vídeo, F11…), la isla y el dock de ESA pantalla se esconden
+// y vuelven solos al salir. Las de otras pantallas siguen visibles.
+let fsDisp = null;                  // id de la pantalla con una app a pantalla completa
+const dockHiddenByFs = id => settings().hideFullscreen && fsDisp !== null && fsDisp === id;
+function applyFs() {
+  const hide = settings().hideFullscreen && fsDisp !== null;
+  try {
+    if (win && !win.isDestroyed()) {
+      const off = hide && fsDisp === dockDisplay().id;
+      if (off && win.isVisible()) win.hide();
+      else if (!off && !win.isVisible() && !win.webContents.isLoading()) { win.showInactive(); win.setSkipTaskbar(true); }
+    }
+  } catch {}
+  for (const r of docks.values()) {
+    try {
+      if (!r.win || r.win.isDestroyed() || r.win.webContents.isLoading()) continue;
+      const off = hide && r.id === fsDisp;
+      if (off && r.win.isVisible()) r.win.hide();
+      else if (!off && !r.win.isVisible()) { r.win.showInactive(); r.win.setSkipTaskbar(true); }
+    } catch {}
+  }
 }
 
 // ---- ajustes ----
@@ -268,6 +291,7 @@ function settings() {
     dockPreview: c.dockPreview !== false,
     dockScreens: c.dockScreens === 'main' ? 'main' : 'all',
     dockOther: c.dockOther === 'all' ? 'all' : 'local',
+    hideFullscreen: c.hideFullscreen !== false,
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -332,6 +356,7 @@ function cleanPatch(p) {
   if (typeof p.dockPreview === 'boolean') o.dockPreview = p.dockPreview;
   if (['main', 'all'].includes(p.dockScreens)) o.dockScreens = p.dockScreens;
   if (['local', 'all'].includes(p.dockOther)) o.dockOther = p.dockOther;
+  if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -913,6 +938,14 @@ app.whenReady().then(() => {
     }
     favTargetCache.set(p, t); return t;
   };
+  dockWatch.on('fs', m => {
+    let id = null;
+    if (m && m.on) {
+      id = dockDisplay().id;
+      if (Number.isFinite(m.x) && Number.isFinite(m.y)) { try { id = screen.getDisplayNearestPoint(screen.screenToDipPoint({ x: m.x, y: m.y })).id; } catch {} }
+    }
+    if (id !== fsDisp) { fsDisp = id; applyFs(); }
+  });
   dockWatch.on('wins', list => {
     const main = dockDisplay().id, out = [];
     for (const w of Array.isArray(list) ? list.slice(0, 200) : []) {
