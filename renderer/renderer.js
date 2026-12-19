@@ -92,6 +92,7 @@
     if (c.anim) root.dataset.anim = c.anim;
     if (Array.isArray(c.hiddenTabs)) { S.hiddenTabs = c.hiddenTabs; applyTabs(); }
     if (c.coverStyle) island.dataset.cover = c.coverStyle;
+    if (c.musicStyle) island.dataset.mstyle = c.musicStyle === 'classic' ? 'classic' : 'now';
     if (Array.isArray(c.tabOrder)) applyTabOrder(c.tabOrder);
     if (c.lang) window.I18N.setLang(c.lang);
     {
@@ -1023,6 +1024,7 @@
       h.addEventListener('change', () => save({ accent: 'custom', hue: Number(h.value) }));
       setList.append(row('Tono', h));
     }
+    setList.append(row('Estilo del panel de música', seg([['Now Bar', 'now'], ['Clásico', 'classic']], ST.musicStyle || 'now', v => save({ musicStyle: v }))));
     setList.append(row('Portada', seg([['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']], ST.coverStyle || 'normal', v => save({ coverStyle: v }))));
     setList.append(row('Bordes', seg([['Redondeados', 'round'], ['Cuadrados', 'square']], ST.shape, v => save({ shape: v }))));
     setList.append(row('Tamaño', seg([['85 %', 0.85], ['100 %', 1], ['120 %', 1.2], ['140 %', 1.4]], ST.scale, v => save({ scale: v }))));
@@ -1331,7 +1333,8 @@
       el.onload = () => { el.classList.add('has'); if (el.id === 'mArt') setAccent(el); };
       el.src = src;
     }
-    if (!src) resetAccent();
+    if (!src) { resetAccent(); island.style.removeProperty('--cover'); }
+    else island.style.setProperty('--cover', 'url("' + src + '")'); // fondo difuminado del estilo «Now Bar»
   }
 
   function updateMusicLayout() {

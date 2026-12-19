@@ -261,6 +261,7 @@ function settings() {
     glass: typeof c.glass === 'number' && c.glass >= 0.3 && c.glass <= 0.95 ? c.glass : 0.64,
     anim: ANIMS_OK.includes(c.anim) ? c.anim : 'normal',
     coverStyle: COVERS_OK.includes(c.coverStyle) ? c.coverStyle : 'normal',
+    musicStyle: c.musicStyle === 'classic' ? 'classic' : 'now',
     tabOrder: normOrder(c.tabOrder),
     appsHidden: cleanApps(c.appsHidden),
     appsOnlyActive: c.appsOnlyActive === true,
@@ -329,6 +330,7 @@ function cleanPatch(p) {
   if (typeof p.glass === 'number' && p.glass >= 0.3 && p.glass <= 0.95) o.glass = Math.round(p.glass * 100) / 100;
   if (ANIMS_OK.includes(p.anim)) o.anim = p.anim;
   if (COVERS_OK.includes(p.coverStyle)) o.coverStyle = p.coverStyle;
+  if (['now', 'classic'].includes(p.musicStyle)) o.musicStyle = p.musicStyle;
   if (Array.isArray(p.tabOrder)) o.tabOrder = normOrder(p.tabOrder);
   if (Array.isArray(p.appsHidden)) o.appsHidden = cleanApps(p.appsHidden);
   if (typeof p.appsOnlyActive === 'boolean') o.appsOnlyActive = p.appsOnlyActive;
