@@ -139,11 +139,19 @@ svg { fill: currentColor; }
 
 /* ============ expandida ============ */
 .full { padding: 62px 22px 20px; }
-.tabs { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 15px; background: rgba(var(--ink), .08); white-space: nowrap; }
-.tabs button { position: relative; display: inline-grid; place-items: center; width: 40px; height: 32px; border-radius: 12px; color: var(--muted); transition: background .2s, color .2s; }
+.tabs { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 0; border-radius: 18px; white-space: nowrap; }
+.tabs button { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(var(--ink), .09); color: var(--muted); transition: background .2s, color .2s, width .3s var(--ease); }
 .tabs button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tabs button:hover { color: var(--text); }
-.tabs button.on { background: rgba(var(--ink), .16); color: var(--text); }
+.tabs button svg.alt { display: none; }
+.tabs button[data-off="true"] svg { display: none; }
+.tabs button[data-off="true"] svg.alt { display: block; }
+.tabs button:hover { color: var(--text); background: rgba(var(--ink), .16); }
+/* la pestaña abierta se alarga en pastilla y enseña su nombre */
+.tabs button.on { width: auto; display: inline-flex; align-items: center; gap: 7px; padding: 0 15px 0 12px; border-radius: 18px; background: var(--fill); color: var(--on-fill); }
+.tabs button.on::after { position: static; transform: none; opacity: 1; background: none; color: inherit; padding: 0; font-size: 12.5px; font-weight: 600; transition: none; }
+/* separadores entre grupos: audio y pantalla | red, apps y móvil | equipo y ajustes */
+.tabs button[data-panel="conn"], .tabs button[data-panel="system"] { margin-left: 16px; }
+.tabs button[data-panel="conn"]::before, .tabs button[data-panel="system"]::before { content: ""; position: absolute; left: -13px; top: 9px; bottom: 9px; width: 2px; border-radius: 1px; background: rgba(var(--ink), .22); }
 .tabs button[data-panel="bright"] { display: none; }
 #island[data-bright="on"] .tabs button[data-panel="bright"] { display: inline-grid; }
 .tabs button.off { display: none !important; }

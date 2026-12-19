@@ -278,6 +278,16 @@
     $('#aPct').textContent = S.mute ? 'Mute' : pct + '%';
     $('#aMute svg').classList.toggle('muted', S.mute || pct === 0);
     if (S.overlayKind === 'vol') paintOverlay();
+    paintTabStates();
+  }
+  // Iconos de las pestañas que cambian con el estado: sonido silenciado, Wi-Fi apagado y móvil sin conexión (tachados)
+  function paintTabStates() {
+    const set = (k, off) => { const b = document.querySelector('.tabs button[data-panel="' + k + '"]'); if (b) b.dataset.off = off ? 'true' : 'false'; };
+    const wifi = S.radios && S.radios.wifi;
+    const L = S.link || {};
+    set('sound', !!S.mute);
+    set('conn', !!(wifi && wifi.present && !wifi.on));
+    set('phone', !(L.paired && L.phone && L.phone.online));
   }
   function flashOverlay(kind) {
     if (kind === 'vol' && S.cfg.showVolume === false) return;
@@ -452,7 +462,7 @@
   api.onRadios(m => {
     const next = { wifi: m.wifi, bt: m.bt };
     for (const k of ['wifi', 'bt']) if (S.radios && performance.now() < S.rHold[k] && S.radios[k] && next[k] && next[k].present === S.radios[k].present && next[k].on !== S.radios[k].on) next[k] = S.radios[k];
-    S.radios = next; paintConn();
+    S.radios = next; paintConn(); paintTabStates();
   });
   RADIOS.forEach(([kind, , bid, , flag]) => {
     $('#' + bid).addEventListener('click', () => toggleRadio(kind));
@@ -701,6 +711,7 @@
     $('#pLBtn').textContent = S.link.paired ? 'Ver QR…' : 'Vincular…';
     if (S.qr && S.link.lastSeen > S.qrAt) { S.qr = null; sayS('Móvil vinculado.'); if (ST) renderSettings(); }
     paintBoya(S.link);
+    paintTabStates();
   }
 
   /* ---------- Boya Móvil conectado: batería, sonar, enviar texto, avisos recientes ---------- */

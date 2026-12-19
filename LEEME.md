@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.17.0 — pestañas nuevas
+- **Barra de pestañas rediseñada**: círculos sueltos; la pestaña abierta se alarga en una pastilla blanca con su nombre. Rayitas separan los grupos (audio y pantalla | red, apps y móvil | equipo y ajustes).
+- **Seis iconos nuevos**: Salida (altavoz de sobremesa), Conexiones (red de nodos), Apps (ventana con barras de volumen), Lanzador (cohete), Móvil (con puntito de aviso) y Equipo (monitor con pulso). Los nombres largos se acortan: «Apps» y «Salida».
+- **Iconos que avisan del estado**: **Sonido** sale con una ✕ cuando está silenciado, **Conexiones** sale tachado cuando el Wi-Fi está apagado (el Bluetooth no cuenta) y **Móvil** sale tachado cuando Boya Móvil no está vinculado o no hay conexión con él.
+
 ## 0.16.0 — acciones desde el móvil, y ajustes plegados
 - **Acciones desde Boya Móvil** (1.5.0): pausa/siguiente/anterior, volumen y silencio, brillo, abrir o cerrar la isla, saltar a una pestaña y abrir las apps que tengas fijadas en Boya. Lista cerrada: el móvil no puede apagar, borrar ni abrir rutas cualquiera (para abrir una app solo manda un identificador de una app ya fijada).
 - Se puede apagar en **Ajustes → Boya Móvil → «Dejar que el móvil controle el PC»** (independiente del control de ajustes).
