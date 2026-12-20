@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.17.1 — arreglo de «Brillo» y estilos de pestañas
+- Arreglado: la pestaña **Brillo** abierta salía con el icono encima y el nombre debajo, solapados. Ahora va en línea como las demás.
+- Nuevo en **Ajustes → Aspecto → «Estilo de las pestañas»**: **Círculos** (el nuevo), **Clásico** (barra con fondo, como antes) y **Subrayado** (iconos sueltos con una raya bajo el activo). Los iconos nuevos, los tachados de estado y los separadores valen para los tres. También se puede cambiar desde Boya Móvil.
+
 ## 0.17.0 — pestañas nuevas
 - **Barra de pestañas rediseñada**: círculos sueltos; la pestaña abierta se alarga en una pastilla blanca con su nombre. Rayitas separan los grupos (audio y pantalla | red, apps y móvil | equipo y ajustes).
 - **Seis iconos nuevos**: Salida (altavoz de sobremesa), Conexiones (red de nodos), Apps (ventana con barras de volumen), Lanzador (cohete), Móvil (con puntito de aviso) y Equipo (monitor con pulso). Los nombres largos se acortan: «Apps» y «Salida».

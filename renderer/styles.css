@@ -154,6 +154,27 @@ svg { fill: currentColor; }
 .tabs button[data-panel="conn"]::before, .tabs button[data-panel="system"]::before { content: ""; position: absolute; left: -13px; top: 9px; bottom: 9px; width: 2px; border-radius: 1px; background: rgba(var(--ink), .22); }
 .tabs button[data-panel="bright"] { display: none; }
 #island[data-bright="on"] .tabs button[data-panel="bright"] { display: inline-grid; }
+#island[data-bright="on"] .tabs button[data-panel="bright"].on { display: inline-flex; }
+/* otros aspectos de las pestañas (Ajustes → Aspecto → Estilo de las pestañas): «classic» = barra con fondo, «line» = subrayado */
+#island[data-tabs="classic"] .tabs { gap: 2px; padding: 3px; border-radius: 15px; background: rgba(var(--ink), .08); }
+#island[data-tabs="classic"] .tabs button, #island[data-tabs="line"] .tabs button { width: 40px; height: 32px; border-radius: 12px; background: none; }
+#island[data-tabs="line"] .tabs { gap: 6px; }
+#island[data-tabs="line"] .tabs button { height: 34px; border-radius: 0; }
+#island[data-tabs="classic"] .tabs button:hover, #island[data-tabs="line"] .tabs button:hover { background: none; }
+#island[data-tabs="classic"] .tabs button.on, #island[data-tabs="line"] .tabs button.on,
+#island[data-bright="on"][data-tabs="classic"] .tabs button[data-panel="bright"].on, #island[data-bright="on"][data-tabs="line"] .tabs button[data-panel="bright"].on {
+  width: 40px; display: inline-grid; gap: 0; padding: 0; color: var(--text); background: rgba(var(--ink), .16); border-radius: 12px; }
+#island[data-tabs="line"] .tabs button.on, #island[data-bright="on"][data-tabs="line"] .tabs button[data-panel="bright"].on {
+  background: linear-gradient(var(--fill), var(--fill)) no-repeat center bottom / 18px 3px; border-radius: 0; }
+#island[data-tabs="classic"] .tabs button.on::after, #island[data-tabs="line"] .tabs button.on::after {
+  position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 9px;
+  background: rgba(10, 10, 14, .92); color: #fff; font-size: 11px; font-weight: 400; opacity: 0; transition: opacity .15s .25s; }
+#island[data-tabs="classic"] .tabs button.on:hover::after, #island[data-tabs="line"] .tabs button.on:hover::after { opacity: 1; }
+#island[data-tabs="classic"] .tabs button[data-panel="conn"], #island[data-tabs="classic"] .tabs button[data-panel="system"],
+#island[data-tabs="line"] .tabs button[data-panel="conn"], #island[data-tabs="line"] .tabs button[data-panel="system"] { margin-left: 12px; }
+#island[data-tabs="classic"] .tabs button[data-panel="conn"]::before, #island[data-tabs="classic"] .tabs button[data-panel="system"]::before,
+#island[data-tabs="line"] .tabs button[data-panel="conn"]::before, #island[data-tabs="line"] .tabs button[data-panel="system"]::before { left: -9px; top: 8px; bottom: 8px; }
+html[data-theme="contrast"] #island[data-tabs="classic"] .tabs button.on { background: #fff; color: #000; }
 .tabs button.off { display: none !important; }
 /* nombre de la pestaña al pasar el ratón */
 .tabs button::after { content: attr(data-tip); position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 9px;

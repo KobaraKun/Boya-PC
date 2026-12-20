@@ -262,6 +262,7 @@ function settings() {
     anim: ANIMS_OK.includes(c.anim) ? c.anim : 'normal',
     coverStyle: COVERS_OK.includes(c.coverStyle) ? c.coverStyle : 'normal',
     musicStyle: c.musicStyle === 'classic' ? 'classic' : 'now',
+    tabStyle: ['classic', 'line'].includes(c.tabStyle) ? c.tabStyle : 'pills',
     tabOrder: normOrder(c.tabOrder),
     appsHidden: cleanApps(c.appsHidden),
     appsOnlyActive: c.appsOnlyActive === true,
@@ -333,6 +334,7 @@ function cleanPatch(p) {
   if (ANIMS_OK.includes(p.anim)) o.anim = p.anim;
   if (COVERS_OK.includes(p.coverStyle)) o.coverStyle = p.coverStyle;
   if (['now', 'classic'].includes(p.musicStyle)) o.musicStyle = p.musicStyle;
+  if (['pills', 'classic', 'line'].includes(p.tabStyle)) o.tabStyle = p.tabStyle;
   if (Array.isArray(p.tabOrder)) o.tabOrder = normOrder(p.tabOrder);
   if (Array.isArray(p.appsHidden)) o.appsHidden = cleanApps(p.appsHidden);
   if (typeof p.appsOnlyActive === 'boolean') o.appsOnlyActive = p.appsOnlyActive;
@@ -449,6 +451,7 @@ const REMOTE_SCHEMA = [
     SG('shape', 'Forma', [['Redonda', 'round'], ['Cuadrada', 'square']]),
     SG('anim', 'Animaciones', [['Normal', 'normal'], ['Rápidas', 'fast'], ['Sin animar', 'off']]),
     SG('scale', 'Tamaño', [['Pequeño', 0.85], ['Normal', 1], ['Grande', 1.2], ['Muy grande', 1.4]]),
+    SG('tabStyle', 'Estilo de las pestañas', [['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']]),
     SG('musicStyle', 'Estilo del panel de música', [['Now Bar', 'now'], ['Clásico', 'classic']]),
     SG('coverStyle', 'Portada', [['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']]),
     SW('edgeShine', 'Brillo en el borde'), SW('lyrics', 'Mostrar letra de canciones')] },
