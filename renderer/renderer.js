@@ -84,6 +84,14 @@
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('off', hid.has(b.dataset.panel)));
     if (hid.has(island.dataset.panel)) setPanel('music');
   }
+  // Destello del estilo «Móvil»: color y sitio propios de cada pestaña (si no se ha elegido nada, el color de acento arriba a la derecha).
+  const GLOW_XY = { tl: [10, 0], t: [50, 0], tr: [90, 0], l: [0, 50], c: [50, 50], r: [100, 50], bl: [10, 100], b: [50, 100], br: [90, 100] };
+  function applyGlow() {
+    const g = ((S.cfg && S.cfg.glow) || {})[island.dataset.panel] || {};
+    const c = g.c || 'auto', xy = GLOW_XY[g.p] || GLOW_XY.tr;
+    island.style.setProperty('--gx', xy[0] + '%'); island.style.setProperty('--gy', xy[1] + '%');
+    island.style.setProperty('--gc', c === 'off' ? 'transparent' : c === 'auto' ? 'var(--accent)' : ACCENTS[c] || 'var(--accent)');
+  }
   function applyTheme(c) {
     const root = document.documentElement;
     if (c.theme) { S.themePref = c.theme; paintTheme(); }
@@ -93,6 +101,8 @@
     if (Array.isArray(c.hiddenTabs)) { S.hiddenTabs = c.hiddenTabs; applyTabs(); }
     if (c.coverStyle) island.dataset.cover = c.coverStyle;
     if (c.tabStyle) island.dataset.tabs = ['classic', 'line'].includes(c.tabStyle) ? c.tabStyle : 'pills';
+    if (c.look) { document.documentElement.dataset.look = c.look === 'movil' ? 'movil' : 'classic'; }
+    if (c.look || c.glow) applyGlow();
     if (c.musicStyle) island.dataset.mstyle = c.musicStyle === 'classic' ? 'classic' : 'now';
     if (Array.isArray(c.tabOrder)) applyTabOrder(c.tabOrder);
     if (c.lang) window.I18N.setLang(c.lang);
@@ -147,6 +157,7 @@
       if (pe) { pe.style.setProperty('--dx', (d > 0 ? 30 : -30) + 'px'); pe.classList.remove('in'); void pe.offsetWidth; pe.classList.add('in'); }
     }
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.panel === p));
+    applyGlow();
     syncHooks();
     if (p === 'launcher') openLauncher();
     if (p === 'phone') openPhone();
@@ -1066,6 +1077,7 @@
       h.addEventListener('change', () => save({ accent: 'custom', hue: Number(h.value) }));
       setList.append(row('Tono', h));
     }
+    setList.append(row('Estilo de la isla', seg([['Actual', 'classic'], ['Móvil', 'movil']], ST.look || 'classic', v => save({ look: v }))));
     setList.append(row('Estilo de las pestañas', seg([['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']], ST.tabStyle || 'pills', v => save({ tabStyle: v }))));
     setList.append(row('Estilo del panel de música', seg([['Now Bar', 'now'], ['Clásico', 'classic']], ST.musicStyle || 'now', v => save({ musicStyle: v }))));
     setList.append(row('Portada', seg([['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']], ST.coverStyle || 'normal', v => save({ coverStyle: v }))));
@@ -1073,6 +1085,33 @@
     setList.append(row('Tamaño', seg([['85 %', 0.85], ['100 %', 1], ['120 %', 1.2], ['140 %', 1.4]], ST.scale, v => save({ scale: v }))));
     setList.append(row('Posición', seg([['Centro', 'center'], ['Izquierda', 'left'], ['Derecha', 'right']], ST.pos, v => save({ pos: v }))));
     setList.append(row('Animaciones', seg([['Normales', 'normal'], ['Rápidas', 'fast'], ['Ninguna', 'off']], ST.anim, v => save({ anim: v }))));
+
+    if (ST.look === 'movil') {
+      group('Destellos');
+      setList.append(el('div', 'set-note', 'Cada pestaña tiene su destello: elige el color y toca un punto de la rejilla para colocarlo.'));
+      const POS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'], GN = { off: 'Sin destello', auto: 'Color de acento', ...ACCENT_NAMES };
+      for (const id of ['music', ...Object.keys(TAB_NAMES), 'settings']) {
+        const cur = (ST.glow || {})[id] || {}, cc = cur.c || 'auto', cp = cur.p || 'tr';
+        const setG = ch => save({ glow: { ...(ST.glow || {}), [id]: { ...cur, ...ch } } });
+        const box = el('div', 'gl');
+        const sw2 = el('div', 'sws');
+        for (const v of ['auto', 'off', 'violet', 'blue', 'green', 'pink', 'orange', 'red']) {
+          const b = el('button', (v === cc ? 'on ' : '') + (v === 'auto' ? 'auto' : v === 'off' ? 'none' : ''));
+          b.title = GN[v] || v; b.setAttribute('aria-label', GN[v] || v);
+          if (ACCENTS[v]) b.style.background = ACCENTS[v];
+          b.addEventListener('click', () => setG({ c: v }));
+          sw2.append(b);
+        }
+        const grid = el('div', 'gpos');
+        for (const q of POS) {
+          const b = el('button', q === cp ? 'on' : ''); b.setAttribute('aria-label', 'Posición del destello'); b.title = 'Colocar aquí';
+          b.addEventListener('click', () => setG({ p: q }));
+          grid.append(b);
+        }
+        box.append(sw2, grid);
+        setList.append(row(id === 'music' ? 'Música' : id === 'settings' ? 'Ajustes' : TAB_NAMES[id], box));
+      }
+    }
 
     group('Pestañas visibles');
     const chips = el('div', 'chips');

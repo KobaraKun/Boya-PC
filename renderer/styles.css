@@ -525,3 +525,32 @@ html[data-anim="off"] #island, html[data-anim="off"] #island * { transition: non
 .t-ico.img img { width: 40px; height: 40px; border-radius: 12px; display: block; }
 .pb-ico { display: inline-flex; align-items: center; justify-content: center; width: 20px; flex: none; }
 .pb-ico img { width: 18px; height: 18px; border-radius: 5px; display: block; }
+
+/* ============ estilo «Móvil» (Ajustes → Aspecto → Estilo de la isla) ============ */
+#island { --gx: 90%; --gy: 0%; --gc: var(--accent); }
+html[data-look="movil"] { --card: rgba(var(--ink), .07); --card-line: rgba(var(--ink), .08); --track: rgba(var(--ink), .16); }
+html[data-look="movil"] #island[data-mode="expanded"] {
+  background: radial-gradient(85% 75% at var(--gx) var(--gy), color-mix(in srgb, var(--gc) 34%, transparent) 0%, transparent 72%), var(--bg);
+  border-radius: 32px; }
+html[data-look="movil"] .sys-card { background: var(--card); border: 1px solid var(--card-line); border-radius: 22px; padding: 12px 14px; }
+html[data-look="movil"] .sys-k { letter-spacing: .07em; font-size: 10.5px; }
+html[data-look="movil"] .meter { height: 7px; border-radius: 4px; background: var(--track); }
+html[data-look="movil"] .meter i { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 85%, #000), color-mix(in srgb, var(--accent) 60%, #fff)); }
+html[data-look="movil"] .meter i.hot { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+html[data-look="movil"] .set-fold { background: var(--card); border: 1px solid var(--card-line); border-radius: 20px; padding: 12px 16px; margin: 8px 0 2px; }
+html[data-look="movil"] .set-fold:hover, html[data-look="movil"] .set-fold:focus-visible { background: rgba(var(--ink), .12); }
+html[data-look="movil"] .sw { width: 46px; height: 26px; border-radius: 13px; background: transparent; box-shadow: inset 0 0 0 2px rgba(var(--ink), .3); }
+html[data-look="movil"] .sw::after { top: 5px; left: 5px; width: 16px; height: 16px; background: rgba(var(--ink), .6); box-shadow: none; }
+html[data-look="movil"] .sw.on { background: var(--accent); box-shadow: none; }
+html[data-look="movil"] .sw.on::after { width: 20px; height: 20px; top: 3px; left: 3px; background: #fff; transform: translateX(20px); }
+html[data-look="movil"] .tabs button.on { background: color-mix(in srgb, var(--accent) 22%, #fff); color: #1a0f3d; }
+
+/* selector de destello: colores + rejilla de 3×3 para colocarlo */
+.gl { display: flex; align-items: center; gap: 12px; }
+.gl .sws { gap: 6px; }
+.gl .sws button { width: 16px; height: 16px; }
+.gl .sws button.none { background: transparent; border: 2px dashed rgba(var(--ink), .45); }
+.gl .sws button.on { border: 2px solid var(--text); border-style: solid; box-shadow: none; }
+.gpos { display: grid; grid-template-columns: repeat(3, 9px); grid-auto-rows: 9px; gap: 3px; padding: 4px; border-radius: 8px; background: rgba(var(--ink), .1); }
+.gpos button { width: 9px; height: 9px; border-radius: 50%; background: rgba(var(--ink), .3); }
+.gpos button.on { background: var(--text); }

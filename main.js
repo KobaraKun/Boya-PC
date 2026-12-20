@@ -218,6 +218,21 @@ function applyFs() {
 }
 
 // ---- ajustes ----
+const GLOW_COLORS = ['auto', 'off', 'violet', 'blue', 'green', 'pink', 'orange', 'red'];
+const GLOW_POS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
+// Destello del estilo «Móvil»: por pestaña, un color y una posición. Lo desconocido se descarta.
+function cleanGlow(g) {
+  const o = {};
+  if (!g || typeof g !== 'object' || Array.isArray(g)) return o;
+  for (const id of TAB_IDS) {
+    const v = g[id]; if (!v || typeof v !== 'object') continue;
+    const e = {};
+    if (GLOW_COLORS.includes(v.c)) e.c = v.c;
+    if (GLOW_POS.includes(v.p)) e.p = v.p;
+    if (e.c || e.p) o[id] = e;
+  }
+  return o;
+}
 const ACCENTS_OK = ['auto', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom'];
 const THEMES_OK = ['dark', 'translucent', 'light', 'contrast', 'auto-time', 'auto-system'];
 const ANIMS_OK = ['normal', 'fast', 'off'];
@@ -265,6 +280,8 @@ function settings() {
     coverStyle: COVERS_OK.includes(c.coverStyle) ? c.coverStyle : 'normal',
     musicStyle: c.musicStyle === 'classic' ? 'classic' : 'now',
     tabStyle: ['classic', 'line'].includes(c.tabStyle) ? c.tabStyle : 'pills',
+    look: c.look === 'movil' ? 'movil' : 'classic',
+    glow: cleanGlow(c.glow),
     tabOrder: normOrder(c.tabOrder),
     appsHidden: cleanApps(c.appsHidden),
     appsOnlyActive: c.appsOnlyActive === true,
@@ -340,6 +357,8 @@ function cleanPatch(p) {
   if (COVERS_OK.includes(p.coverStyle)) o.coverStyle = p.coverStyle;
   if (['now', 'classic'].includes(p.musicStyle)) o.musicStyle = p.musicStyle;
   if (['pills', 'classic', 'line'].includes(p.tabStyle)) o.tabStyle = p.tabStyle;
+  if (p.look === 'movil' || p.look === 'classic') o.look = p.look;
+  if (p.glow && typeof p.glow === 'object') o.glow = cleanGlow(p.glow);
   if (Array.isArray(p.tabOrder)) o.tabOrder = normOrder(p.tabOrder);
   if (Array.isArray(p.appsHidden)) o.appsHidden = cleanApps(p.appsHidden);
   if (typeof p.appsOnlyActive === 'boolean') o.appsOnlyActive = p.appsOnlyActive;
@@ -457,6 +476,7 @@ const REMOTE_SCHEMA = [
     SG('shape', 'Forma', [['Redonda', 'round'], ['Cuadrada', 'square']]),
     SG('anim', 'Animaciones', [['Normal', 'normal'], ['Rápidas', 'fast'], ['Sin animar', 'off']]),
     SG('scale', 'Tamaño', [['Pequeño', 0.85], ['Normal', 1], ['Grande', 1.2], ['Muy grande', 1.4]]),
+    SG('look', 'Estilo de la isla', [['Actual', 'classic'], ['Móvil', 'movil']]),
     SG('tabStyle', 'Estilo de las pestañas', [['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']]),
     SG('musicStyle', 'Estilo del panel de música', [['Now Bar', 'now'], ['Clásico', 'classic']]),
     SG('coverStyle', 'Portada', [['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']]),
