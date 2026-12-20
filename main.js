@@ -115,6 +115,8 @@ function createWindow() {
 const docks = new Map();            // id de pantalla -> { id, win }
 let pushDock = () => {};            // se define al arrancar (necesita los iconos)
 let dockWatch = null;               // lector de ventanas abiertas
+let hw = null, hwPanel = false;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
+let hotCount = 0, lastAlert = {};   // avisos del PC al móvil: muestras seguidas calientes y último aviso de cada tipo
 const DOCK_H = 330;                 // alto de la ventana del dock (deja sitio a las vistas previas)
 const DOCK_URL = pathToFileURL(path.join(__dirname, 'renderer', 'dock.html')).href;
 const dockRec = e => {
@@ -296,6 +298,9 @@ function settings() {
     hideFullscreen: c.hideFullscreen !== false,
     remoteCfg: c.remoteCfg !== false,
     remoteAct: c.remoteAct !== false,
+    pcAlertBat: c.pcAlertBat !== false,
+    pcAlertTemp: c.pcAlertTemp !== false,
+    pcAlertDl: c.pcAlertDl === true,
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -365,6 +370,7 @@ function cleanPatch(p) {
   if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
   if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
   if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
+  for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl']) if (typeof p[k] === 'boolean') o[k] = p[k];
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -485,6 +491,7 @@ const REMOTE_SCHEMA = [
     SG('dockScreens', 'Pantallas', [['Solo la principal', 'main'], ['Todas', 'all']]),
     SG('dockOther', 'En las otras pantallas', [['Solo apps de esa pantalla', 'local'], ['Todas las del dock', 'all']])] },
   { id: 'apps', t: 'Apps (volumen)', items: [SW('appsOnlyActive', 'Solo apps con sonido'), SW('appsIcons', 'Mostrar iconos')] },
+  { id: 'pcalerts', t: 'Avisos del PC al móvil', items: [SW('pcAlertBat', 'Batería del PC baja'), SW('pcAlertTemp', 'Temperatura alta'), SW('pcAlertDl', 'Descarga terminada')] },
   { id: 'phone', t: 'Avisos del móvil', items: [{ k: 'phoneBlockWords', t: 'list', l: 'Palabras que bloquean un aviso', max: 30, len: 40 }] },
   { id: 'sys', t: 'Idioma y actualizaciones', items: [
     SG('lang', 'Idioma', [['Español', 'es'], ['English', 'en']]),
@@ -514,7 +521,61 @@ function remoteCfg(msg) {
   return out;
 }
 
-function sendConfig() { send('config', settings()); pushDock(); }
+// ---- GPU, temperaturas y avisos del PC al móvil ----
+function syncHw() {
+  if (!hw) return;
+  const c = settings();
+  if (hwPanel) hw.start(2);
+  else if (c.pcAlertTemp && linkKey()) hw.start(6);
+  else hw.stop();
+}
+// Avisa al móvil (si está conectado y ha permitido las órdenes). Un aviso de cada tipo como mucho cada cierto tiempo.
+function pcAlert(kind, title, text, cooldownMs) {
+  const now = Date.now();
+  if (lastAlert[kind] && now - lastAlert[kind] < cooldownMs) return false;
+  let ok = false;
+  try { ok = link.send({ c: 'alert', kind, title, text }); } catch {}
+  if (ok) lastAlert[kind] = now;
+  return ok;
+}
+function tempAlertCheck(m) {
+  if (!m || !settings().pcAlertTemp) { hotCount = 0; return; }
+  const t = Math.max((m.gpu && m.gpu.temp) || 0, m.temp || 0);
+  hotCount = t >= 90 ? hotCount + 1 : 0;
+  if (hotCount >= 3) pcAlert('temp', 'Temperatura alta en el PC', `El PC está a ${Math.round(t)} °C`, 15 * 60e3);
+}
+let dlWatch = null;
+const dlPending = new Map(), dlDone = new Set();
+function syncDownloads() {
+  const want = !!settings().pcAlertDl;
+  if (want && !dlWatch) {
+    try {
+      const dir = app.getPath('downloads');
+      dlWatch = fs.watch(dir, { persistent: false }, (ev, name) => { if (ev === 'rename') dlEvent(dir, name); });
+      dlWatch.on('error', () => { try { dlWatch.close(); } catch {} dlWatch = null; });
+    } catch { dlWatch = null; }
+  } else if (!want && dlWatch) { try { dlWatch.close(); } catch {} dlWatch = null; }
+}
+function dlEvent(dir, name) {
+  name = String(name || '');
+  if (!name || name.startsWith('~') || /\.(crdownload|part|tmp|download|opdownload|partial)$/i.test(name)) return;
+  clearTimeout(dlPending.get(name));
+  dlPending.set(name, setTimeout(() => {      // espera a que el archivo deje de crecer
+    dlPending.delete(name);
+    const file = path.join(dir, name);
+    let a; try { a = fs.statSync(file); } catch { return; }
+    if (!a.isFile() || a.size <= 0 || Date.now() - a.mtimeMs > 120e3) return;
+    setTimeout(() => {
+      let b; try { b = fs.statSync(file); } catch { return; }
+      const key = name + '|' + b.size;
+      if (b.size !== a.size || dlDone.has(key)) return;
+      dlDone.add(key); if (dlDone.size > 200) dlDone.clear();
+      pcAlert('dl', 'Descarga terminada en el PC', name.slice(0, 80), 15e3);
+    }, 1500);
+  }, 4000));
+}
+
+function sendConfig() { send('config', settings()); pushDock(); syncHw(); syncDownloads(); }
 
 // API local para avisos: POST http://127.0.0.1:47821/notify  (cabecera X-Boya: 1; X-Islet sigue valiendo)
 function startNotifyServer() {
@@ -860,6 +921,7 @@ function registerIpcExtras() {
     if (!j || (j.boya !== 1 && j.islet !== 1) || !j.settings || typeof j.settings !== 'object') return { error: 'No es un archivo de ajustes de Boya.' };
     const s = j.settings, cur = readCfg();
     const patch = cleanPatch(s);
+    delete patch.updateRepo; delete patch.mobileRepo; // un archivo ajeno no puede cambiar de dónde se actualiza Boya
     if (patch.keys) {
       patch.keys = { ...DEFAULT_KEYS, ...patch.keys };
       if (hasDuplicateKeys(patch.keys)) delete patch.keys;
@@ -893,6 +955,14 @@ function registerIpcExtras() {
   ipcOn('sys-on', (_e, on) => {
     clearInterval(sysTimer); sysTimer = 0; prevCpu = null;
     if (on) { sendSys(); sysTimer = setInterval(sendSys, 2000); }
+    hwPanel = !!on; syncHw();
+  });
+  // el panel avisa de la batería baja del PC (el sistema de batería solo lo ve la ventana)
+  ipcOn('pc-alert', (e, m) => {
+    if (!trusted(e) || !m || typeof m !== 'object') return;
+    const pct = Number(m.pct);
+    if (m.kind === 'bat' && Number.isFinite(pct) && pct >= 0 && pct <= 100 && settings().pcAlertBat)
+      pcAlert('bat', pct <= 10 ? 'Batería del PC muy baja' : 'Batería del PC baja', `${Math.round(pct)} %: conecta el cargador`, 20 * 60e3);
   });
   ipcHandle('has-battery', () => hasBattery());
   ipcOn('bridge-restart', () => bridge.restart());
@@ -1043,6 +1113,9 @@ app.whenReady().then(() => {
     return withIcons(list);
   });
   // ---- dock: usa los mismos favoritos que el Lanzador y añade las ventanas abiertas ----
+  const { HwWatcher } = require('./hwwatch');
+  hw = new HwWatcher();
+  hw.on('hw', m => { send('hw', m); tempAlertCheck(m); });
   const { WinWatcher } = require('./winwatch');
   dockWatch = new WinWatcher();
   let curWins = [];                 // ventanas abiertas (con la pantalla en la que está cada una)
@@ -1285,5 +1358,5 @@ app.whenReady().then(() => {
   tray.setContextMenu(buildMenu());
 });
 
-app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
+app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
 app.on('window-all-closed', () => app.quit());

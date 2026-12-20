@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('boya', {
   onShortcut: on('shortcut'),
   onBridge: on('bridge-status'),
   onSys: on('sys'),
+  onHw: on('hw'),
+  pcAlert: m => ipcRenderer.send('pc-alert', m),
   setIgnoreMouse: ignore => ipcRenderer.send('ignore-mouse', ignore),
   cmd: (name, arg) => ipcRenderer.send('cmd', name, arg),
   openSettings: uri => ipcRenderer.send('open-settings', uri),

@@ -84,6 +84,7 @@ svg { fill: currentColor; }
 #island[data-mode="expanded"][data-panel="launcher"] { height: var(--launch-h, 340px); }
 #island[data-mode="expanded"][data-panel="phone"]    { height: 388px; }
 #island[data-mode="expanded"][data-panel="system"]   { height: 232px; }
+#island[data-mode="expanded"][data-panel="system"][data-sysrows="2"] { height: 322px; }
 
 .layer { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
 #island[data-mode="compact"]  .compact,

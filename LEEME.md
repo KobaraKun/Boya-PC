@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.18.0 — temperaturas, avisos al móvil y copia de ajustes
+- **Equipo**: tarjetas nuevas de **Gráfica** (uso, memoria) y **Temperatura** (GPU, placa y frecuencia). La gráfica y su temperatura solo se leen con NVIDIA (`nvidia-smi`); el uso de la gráfica sirve también con otras. La temperatura de la placa depende de lo que Windows exponga: en muchos portátiles no es la de la CPU. Solo se lee con el panel abierto (o con el aviso de temperatura activo).
+- **Avisos al móvil** (Ajustes → Boya Móvil; necesita Boya Móvil 1.6 y las órdenes permitidas): batería del PC baja (≤20 % y ≤10 %), temperatura alta (≥90 °C sostenida) y descarga terminada en la carpeta Descargas (desactivado por defecto). También se pueden cambiar desde el móvil.
+- **Copia de seguridad** (ya existía en Ajustes): ahora al importar nunca se cambia de qué repositorio se actualiza Boya, aunque venga en el archivo.
+
 ## 0.17.1 — arreglo de «Brillo» y estilos de pestañas
 - Arreglado: la pestaña **Brillo** abierta salía con el icono encima y el nombre debajo, solapados. Ahora va en línea como las demás.
 - Nuevo en **Ajustes → Aspecto → «Estilo de las pestañas»**: **Círculos** (el nuevo), **Clásico** (barra con fondo, como antes) y **Subrayado** (iconos sueltos con una raya bajo el activo). Los iconos nuevos, los tachados de estado y los separadores valen para los tres. También se puede cambiar desde Boya Móvil.

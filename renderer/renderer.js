@@ -832,10 +832,12 @@
     const m = Math.floor(sec / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
     return d ? `${d} d ${h % 24} h` : h ? `${h} h ${m % 60} min` : `${m} min`;
   };
+  // más de 4 tarjetas visibles → el panel crece a dos filas
+  const fitSys = () => { island.dataset.sysrows = document.querySelectorAll('.sys-grid .sys-card:not([hidden])').length > 4 ? '2' : '1'; };
   const meter = (id, pct) => { const i = $('#' + id); i.style.width = pct + '%'; i.classList.toggle('hot', pct >= 90); };
   async function paintBattery() {
     const b = await initBattery(), card = $('#sBatCard');
-    card.hidden = !b;
+    card.hidden = !b; fitSys();
     if (!b) return;
     const pct = Math.round(b.level * 100);
     $('#sBat').textContent = pct + ' %';
@@ -855,6 +857,30 @@
     $('#sUp').textContent = 'Encendido: ' + fmtUp(m.uptime);
     paintNet(); paintBattery();
   });
+  api.onHw(m => {
+    const g = m && m.gpu, gc = $('#sGpuCard'), tc = $('#sTempCard');
+    const util = g && Number.isFinite(g.util) ? g.util : (m && Number.isFinite(m.gpuUtil) ? m.gpuUtil : null);
+    gc.hidden = util == null;
+    if (util != null) {
+      $('#sGpu').textContent = Math.round(util) + ' %';
+      meter('sGpuBar', util);
+      const bits = [];
+      if (g && g.memTotal) bits.push(`${(g.memUsed / 1024).toFixed(1)} de ${(g.memTotal / 1024).toFixed(1)} GB`);
+      $('#sGpuTxt').textContent = bits.join(' · ') || (g && g.name) || '';
+    }
+    const t = Math.max((g && g.temp) || 0, (m && m.temp) || 0);
+    tc.hidden = !t; fitSys();
+    if (t) {
+      $('#sTemp').textContent = Math.round(t) + ' °C';
+      meter('sTempBar', Math.min(100, Math.max(0, (t - 30) / 70 * 100)));
+      const bits = [];
+      if (g && Number.isFinite(g.temp)) bits.push('GPU ' + Math.round(g.temp) + '°');
+      if (m && m.temp) bits.push('Placa ' + Math.round(m.temp) + '°');
+      if (m && m.mhz) bits.push((m.mhz / 1000).toFixed(1) + ' GHz');
+      
+      $('#sTempTxt').textContent = bits.join(' · ');
+    }
+  });
   window.addEventListener('online', paintNet);
   window.addEventListener('offline', paintNet);
 
@@ -862,10 +888,11 @@
   setTimeout(async () => {
     const b = await initBattery();
     if (!b) return;
-    let warned = 0;
+    let warned = 0, lastSent = -1;
     const check = () => {
-      if (b.charging) { warned = 0; return; }
+      if (b.charging) { warned = 0; lastSent = -1; return; }
       const pct = Math.round(b.level * 100);
+      if (pct <= 20 && pct !== lastSent) { lastSent = pct; api.pcAlert({ kind: 'bat', pct }); }
       if (S.cfg.lowBattery === false) return;
       if (pct <= 10 && warned < 2) { warned = 2; toast({ title: 'Batería muy baja', text: pct + ' %: conecta el cargador', icon: '🪫', ms: 8000, builtin: true }); }
       else if (pct <= 20 && warned < 1) { warned = 1; toast({ title: 'Batería baja', text: pct + ' %', icon: '🔋', builtin: true }); }
@@ -1170,6 +1197,9 @@
       setList.append(row('Estado', stBox));
       setList.append(row('Dejar que el móvil cambie estos ajustes', sw(ST.remoteCfg !== false, v => save({ remoteCfg: v }))));
       setList.append(row('Dejar que el móvil controle el PC', sw(ST.remoteAct !== false, v => save({ remoteAct: v }))));
+      setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
+      setList.append(row('Avisar al móvil: temperatura alta', sw(ST.pcAlertTemp !== false, v => save({ pcAlertTemp: v }))));
+      setList.append(row('Avisar al móvil: descarga terminada', sw(ST.pcAlertDl === true, v => save({ pcAlertDl: v }))));
       setList.append(el('div', 'set-note', 'Música, volumen, brillo, abrir la isla, cambiar de pestaña y abrir las apps que tengas fijadas en Boya. Nada de apagar, borrar ni abrir otras rutas.'));
       setList.append(el('div', 'set-note', 'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.'));
       const lAct = el('div', 'set-actions');
