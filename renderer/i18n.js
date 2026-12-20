@@ -51,6 +51,7 @@
     'Estilo del panel de música': 'Music panel style', 'Clásico': 'Classic',
     'Dejar que el móvil cambie estos ajustes': 'Let the phone change these settings',
     'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.': 'From Boya Mobile ("Remote control" screen). It cannot touch shortcuts, update repositories, app paths or the link key.',
+    'Esconder / mostrar Boya del todo': 'Hide / show Boya completely',
     'Dejar que el móvil controle el PC': 'Let the phone control the PC',
     'Avisar al móvil: batería del PC baja': 'Alert the phone: PC battery low',
     'Avisar al móvil: temperatura alta': 'Alert the phone: high temperature',

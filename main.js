@@ -99,7 +99,7 @@ function createWindow() {
   setInterval(() => raise(false), 1500).unref();
   setInterval(() => raise(true), 15000).unref();
   win.on('blur', () => raise(true));
-  win.webContents.once('did-finish-load', () => { place(); sendConfig(); win.showInactive(); hideFromTaskbar(); if (lastBridge.state === 'failed') send('bridge-status', lastBridge); });
+  win.webContents.once('did-finish-load', () => { place(); sendConfig(); if (!manualHide) win.showInactive(); hideFromTaskbar(); if (lastBridge.state === 'failed') send('bridge-status', lastBridge); });
   win.webContents.on('did-fail-load', (_e, code, desc) => console.error('Fallo al cargar la interfaz:', code, desc));
   win.webContents.on('render-process-gone', (_e, d) => {
     console.error('Proceso de interfaz caido:', d.reason);
@@ -197,12 +197,15 @@ function applyDock() {
 // Si hay una app a pantalla completa (juego, vídeo, F11…), la isla y el dock de ESA pantalla se esconden
 // y vuelven solos al salir. Las de otras pantallas siguen visibles.
 let fsDisp = null;                  // id de la pantalla con una app a pantalla completa
-const dockHiddenByFs = id => settings().hideFullscreen && fsDisp !== null && fsDisp === id;
+// Esconder Boya a mano (atajo o bandeja): isla y docks desaparecen hasta volver a pulsarlo. No se guarda: al reiniciar vuelve a verse.
+let manualHide = false;
+function toggleHidden() { manualHide = !manualHide; applyFs(); rebuildMenu(); return manualHide; }
+const dockHiddenByFs = id => manualHide || (settings().hideFullscreen && fsDisp !== null && fsDisp === id);
 function applyFs() {
   const hide = settings().hideFullscreen && fsDisp !== null;
   try {
     if (win && !win.isDestroyed()) {
-      const off = hide && fsDisp === dockDisplay().id;
+      const off = manualHide || (hide && fsDisp === dockDisplay().id);
       if (off && win.isVisible()) win.hide();
       else if (!off && !win.isVisible() && !win.webContents.isLoading()) { win.showInactive(); win.setSkipTaskbar(true); }
     }
@@ -210,7 +213,7 @@ function applyFs() {
   for (const r of docks.values()) {
     try {
       if (!r.win || r.win.isDestroyed() || r.win.webContents.isLoading()) continue;
-      const off = hide && r.id === fsDisp;
+      const off = manualHide || (hide && r.id === fsDisp);
       if (off && r.win.isVisible()) r.win.hide();
       else if (!off && !r.win.isVisible()) { r.win.showInactive(); r.win.setSkipTaskbar(true); }
     } catch {}
@@ -265,7 +268,7 @@ function cleanList(a, max, len) {
   return out;
 }
 const cleanApps = a => (Array.isArray(a) ? [...new Set(a.filter(n => typeof n === 'string' && n.length > 0 && n.length <= 80))].slice(0, 60) : []);
-const DEFAULT_KEYS = { toggle: 'Control+Alt+T', launcher: 'Control+Alt+L', mute: '' };
+const DEFAULT_KEYS = { toggle: 'Control+Alt+T', launcher: 'Control+Alt+L', mute: '', hide: 'Control+Alt+H' };
 const ACCEL = /^((Control|Alt|Shift|Super)\+){1,3}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Up|Down|Left|Right|Return|Tab|Home|End|PageUp|PageDown|Insert)$/;
 
 function settings() {
@@ -426,7 +429,8 @@ function registerShortcuts() {
   const actions = {
     toggle: () => send('toggle'),
     launcher: () => send('open-panel', 'launcher'),
-    mute: () => send('shortcut', 'mute')
+    mute: () => send('shortcut', 'mute'),
+    hide: () => toggleHidden()
   };
   for (const [name, fn] of Object.entries(actions)) {
     const acc = keys[name];
@@ -438,7 +442,7 @@ function registerShortcuts() {
   return bad;
 }
 
-const KEY_NAMES = { toggle: 'mostrar/ocultar', launcher: 'abrir el lanzador', mute: 'silenciar' };
+const KEY_NAMES = { toggle: 'mostrar/ocultar', launcher: 'abrir el lanzador', mute: 'silenciar', hide: 'esconder Boya' };
 
 function applySettings(raw) {
   const patch = cleanPatch(raw);
@@ -1370,6 +1374,7 @@ app.whenReady().then(() => {
         click: item => setCfg({ lyrics: item.checked }) },
       { label: 'Avisar al cambiar de canción', type: 'checkbox', checked: c.toastSong,
         click: item => setCfg({ toastSong: item.checked }) },
+      { label: manualHide ? 'Mostrar Boya' : 'Esconder Boya', click: () => toggleHidden() },
       { label: 'Iniciar con Windows', type: 'checkbox', checked: c.autostart,
         click: item => setCfg({ autostart: item.checked }) },
       { type: 'separator' },

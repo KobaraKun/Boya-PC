@@ -946,7 +946,7 @@
   const TAB_NAMES = { sound: 'Sonido', bright: 'Brillo', output: 'Salida', conn: 'Conexiones', apps: 'Apps', launcher: 'Lanzador', phone: 'Móvil', system: 'Equipo' };
   const MANUAL_THEMES = ['dark', 'translucent', 'light', 'contrast'];
   const BRIDGE_TXT = { ok: 'Funcionando', starting: 'Arrancando…', restarting: 'Reiniciando…', failed: 'Parado por un fallo' };
-  const KEY_LABELS = { toggle: 'Mostrar / ocultar la isla', launcher: 'Abrir el lanzador', mute: 'Silenciar / activar sonido' };
+  const KEY_LABELS = { toggle: 'Mostrar / ocultar la isla', launcher: 'Abrir el lanzador', mute: 'Silenciar / activar sonido', hide: 'Esconder / mostrar Boya del todo' };
   let ST = null, capturing = false, setMsgTimer = 0;
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -1257,7 +1257,7 @@
     setList.append(row('Iniciar con Windows', sw(ST.autostart, v => save({ autostart: v }))));
 
     group('Atajos de teclado');
-    for (const n of ['toggle', 'launcher', 'mute']) setList.append(keyRow(n));
+    for (const n of ['toggle', 'launcher', 'mute', 'hide']) setList.append(keyRow(n));
     setList.append(el('div', 'set-note', 'Pulsa un atajo y escribe la nueva combinación. Retroceso lo quita, Esc cancela.'));
 
     group('Boya Móvil (por Wi-Fi)');
