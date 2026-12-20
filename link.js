@@ -57,6 +57,16 @@ function pairPayload({ key, port, name }) {
   return 'boya://link?' + q.toString().replace(/%2C/g, ',');
 }
 
+// Icono de la app que manda el móvil: PNG pequeño en base64. Se comprueba que de verdad es un PNG de tamaño razonable.
+function cleanIcon(s) {
+  if (typeof s !== 'string' || s.length < 50 || s.length > 12000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return '';
+  try {
+    const b = Buffer.from(s, 'base64');
+    if (b.length < 40 || b.length > 9000 || b.readUInt32BE(0) !== 0x89504e47 || b.readUInt32BE(4) !== 0x0d0a1a0a || b.toString('latin1', 12, 16) !== 'IHDR') return '';
+    const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+    return w >= 8 && w <= 128 && h >= 8 && h <= 128 ? 'data:image/png;base64,' + s : '';
+  } catch { return ''; }
+}
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 // Igual, pero conserva saltos de línea y tabuladores (textos compartidos).
 const cleanMulti = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, n);
@@ -182,7 +192,7 @@ class LinkServer extends EventEmitter {
         this.emit('notif', {
           app: clean(msg.app, 40), pkg: /^[A-Za-z0-9_.]{1,100}$/.test(msg.pkg || '') ? msg.pkg : '',
           title: clean(msg.title, 120), text: clean(msg.text, 400),
-          nid: typeof msg.nid === 'string' && NID_RE.test(msg.nid) ? msg.nid : '', reply: msg.reply === true
+          nid: typeof msg.nid === 'string' && NID_RE.test(msg.nid) ? msg.nid : '', reply: msg.reply === true, ico: cleanIcon(msg.ico)
         });
       } else if (msg.type === 'gone') {
         if (typeof msg.nid === 'string' && NID_RE.test(msg.nid)) this.emit('gone', { nid: msg.nid });

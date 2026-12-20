@@ -691,7 +691,7 @@ function linkInfo() {
   return {
     paired: !!linkKey(), listening: st.listening, port: st.port, error: st.error, lastSeen: st.lastSeen, count: st.count, hosts: lanHosts(),
     phone: st.phone,
-    recent: recentPhone.map(r => ({ nid: r.nid, app: r.app, title: r.title, text: r.text, reply: r.reply, replied: !!r.replied, icon: r.icon, t: r.t })),
+    recent: recentPhone.map(r => ({ nid: r.nid, app: r.app, title: r.title, text: r.text, reply: r.reply, replied: !!r.replied, icon: r.icon, img: r.img, t: r.t })),
     shared: lastShared ? { text: lastShared.text, t: lastShared.t, url: !!sharedUrl() } : null
   };
 }
@@ -705,7 +705,7 @@ function noteRecent(n, t) {
   if (!n.nid) return;
   const i = recentPhone.findIndex(r => r.nid === n.nid);
   if (i >= 0) recentPhone.splice(i, 1);
-  recentPhone.unshift({ nid: n.nid, app: n.app || '', title: n.title || '', text: n.text || '', reply: !!n.reply, icon: (t && t.icon) || '📱', t: Date.now() });
+  recentPhone.unshift({ nid: n.nid, app: n.app || '', title: n.title || '', text: n.text || '', reply: !!n.reply, icon: (t && t.icon) || '📱', img: (t && t.img) || '', t: Date.now() });
   recentPhone.length = Math.min(recentPhone.length, 8);
   pushLink();
 }
@@ -721,6 +721,7 @@ function linkToast(n) {
   const t = { title: n.app || n.title || 'Móvil', text: (n.app && n.title ? n.title + ': ' : '') + n.text, icon: '📱' };
   for (const [re, icon, action] of LINK_ICONS) if (re.test(n.pkg)) { t.icon = icon; if (action) t.action = action; break; }
   t.text = t.text.slice(0, 160); t.title = t.title.slice(0, 80);
+  if (n.ico) t.img = n.ico;   // icono real de la app (lo manda el móvil)
   return t;
 }
 

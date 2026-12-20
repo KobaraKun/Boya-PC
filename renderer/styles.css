@@ -519,3 +519,9 @@ html[data-anim="off"] #island, html[data-anim="off"] #island * { transition: non
 .p-btn:disabled { opacity: .35; cursor: default; }
 #pbMsg:empty { display: none; }
 #pbNtfy { opacity: .7; }
+
+/* icono real de la app que manda el móvil */
+.t-ico.img { background: none; }
+.t-ico.img img { width: 40px; height: 40px; border-radius: 12px; display: block; }
+.pb-ico { display: inline-flex; align-items: center; justify-content: center; width: 20px; flex: none; }
+.pb-ico img { width: 18px; height: 18px; border-radius: 5px; display: block; }

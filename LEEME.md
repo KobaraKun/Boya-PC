@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.18.1 — iconos reales en los avisos del móvil
+- Los avisos del móvil muestran el **icono de la app** (YouTube, WhatsApp…) en vez del móvil genérico. Necesita Boya Móvil 1.6.1; el PC comprueba que el icono es un PNG pequeño antes de usarlo. Con un móvil antiguo se sigue viendo el icono de antes.
+
 ## 0.18.0 — temperaturas, avisos al móvil y copia de ajustes
 - **Equipo**: tarjetas nuevas de **Gráfica** (uso, memoria) y **Temperatura** (GPU, placa y frecuencia). La gráfica y su temperatura solo se leen con NVIDIA (`nvidia-smi`); el uso de la gráfica sirve también con otras. La temperatura de la placa depende de lo que Windows exponga: en muchos portátiles no es la de la CPU. Solo se lee con el panel abierto (o con el aviso de temperatura activo).
 - **Avisos al móvil** (Ajustes → Boya Móvil; necesita Boya Móvil 1.6 y las órdenes permitidas): batería del PC baja (≤20 % y ≤10 %), temperatura alta (≥90 °C sostenida) y descarga terminada en la carpeta Descargas (desactivado por defecto). También se pueden cambiar desde el móvil.

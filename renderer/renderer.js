@@ -487,7 +487,8 @@
     island.dataset.actionable = String(!!t.action);
     $('#tTitle').textContent = t.title || '';
     $('#tText').textContent = t.text || '';
-    $('#tIco').textContent = t.icon || '🔔';
+    const ti = $('#tIco'); ti.textContent = ''; ti.classList.toggle('img', !!(t.img && /^data:image\/png;base64,/.test(t.img)));
+    if (ti.classList.contains('img')) { const im = document.createElement('img'); im.alt = ''; im.src = t.img; ti.append(im); } else ti.textContent = t.icon || '🔔';
     setMode('toast');
     // ms: 0 = hasta hacer clic; sin valor = el predeterminado del menú
     let ms = t.ms !== undefined ? t.ms : S.cfg.toastMs;
@@ -751,7 +752,9 @@
       const row = el('div', 'pb-item');
       const full = (rcv.app ? rcv.app + ': ' : '') + (rcv.title ? rcv.title + ' – ' : '') + rcv.text;
       const t = el('span', 't', full); t.title = full;
-      row.append(el('span', '', rcv.icon || '📱'), t);
+      const ic = el('span', 'pb-ico', rcv.img ? '' : (rcv.icon || '📱'));
+      if (rcv.img && /^data:image\/png;base64,/.test(rcv.img)) { const im = document.createElement('img'); im.alt = ''; im.src = rcv.img; ic.append(im); }
+      row.append(ic, t);
       if (rcv.reply && !rcv.replied) {
         const b = el('button', '', '↩'); b.title = 'Responder'; b.setAttribute('aria-label', 'Responder');
         b.addEventListener('click', () => { S.replyNid = S.replyNid === rcv.nid ? null : rcv.nid; paintBoya(S.link); });
