@@ -218,7 +218,7 @@ function applyFs() {
 }
 
 // ---- ajustes ----
-const GLOW_COLORS = ['auto', 'off', 'violet', 'blue', 'green', 'pink', 'orange', 'red'];
+const GLOW_COLORS = ['auto', 'off', 'custom', 'violet', 'blue', 'green', 'pink', 'orange', 'red'];
 const GLOW_POS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
 // Destello del estilo «Móvil»: por pestaña, un color y una posición. Lo desconocido se descarta.
 function cleanGlow(g) {
@@ -229,7 +229,9 @@ function cleanGlow(g) {
     const e = {};
     if (GLOW_COLORS.includes(v.c)) e.c = v.c;
     if (GLOW_POS.includes(v.p)) e.p = v.p;
-    if (e.c || e.p) o[id] = e;
+    const n = (x, a, b) => Number.isFinite(x) ? Math.round(Math.min(b, Math.max(a, x))) : undefined;
+    for (const [k, a, b] of [['h', 0, 359], ['i', 0, 100], ['s', 20, 150], ['f', 0, 100]]) { const q = n(v[k], a, b); if (q !== undefined) e[k] = q; }
+    if (Object.keys(e).length) o[id] = e;
   }
   return o;
 }

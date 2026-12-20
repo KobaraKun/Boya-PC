@@ -86,11 +86,16 @@
   }
   // Destello del estilo «Móvil»: color y sitio propios de cada pestaña (si no se ha elegido nada, el color de acento arriba a la derecha).
   const GLOW_XY = { tl: [10, 0], t: [50, 0], tr: [90, 0], l: [0, 50], c: [50, 50], r: [100, 50], bl: [10, 100], b: [50, 100], br: [90, 100] };
+  function glowOf(id) { return ((S.cfg && S.cfg.glow) || {})[id] || {}; }
   function applyGlow() {
-    const g = ((S.cfg && S.cfg.glow) || {})[island.dataset.panel] || {};
-    const c = g.c || 'auto', xy = GLOW_XY[g.p] || GLOW_XY.tr;
-    island.style.setProperty('--gx', xy[0] + '%'); island.style.setProperty('--gy', xy[1] + '%');
-    island.style.setProperty('--gc', c === 'off' ? 'transparent' : c === 'auto' ? 'var(--accent)' : ACCENTS[c] || 'var(--accent)');
+    // mientras se editan los destellos en Ajustes, se ve el de la pestaña elegida (vista previa)
+    const id = island.dataset.panel === 'settings' && S.glowSel && S.cfg.look === 'movil' ? S.glowSel : island.dataset.panel;
+    const g = glowOf(id), c = g.c || 'auto', xy = GLOW_XY[g.p] || GLOW_XY.tr;
+    const st = island.style, inten = g.i === undefined ? 34 : g.i, size = g.s === undefined ? 85 : g.s, spread = g.f === undefined ? 50 : g.f;
+    st.setProperty('--gx', xy[0] + '%'); st.setProperty('--gy', xy[1] + '%');
+    st.setProperty('--gc', c === 'off' ? 'transparent' : c === 'auto' ? 'var(--accent)' : c === 'custom' ? `hsl(${g.h === undefined ? 270 : g.h} 85% 60%)` : ACCENTS[c] || 'var(--accent)');
+    st.setProperty('--gi', inten + '%'); st.setProperty('--gs', size + '%');
+    st.setProperty('--gcore', Math.round((100 - spread) * 0.5) + '%');   // 0 % = difuso; 50 % = concentrado
   }
   function applyTheme(c) {
     const root = document.documentElement;
@@ -1088,29 +1093,52 @@
 
     if (ST.look === 'movil') {
       group('Destellos');
-      setList.append(el('div', 'set-note', 'Cada pestaña tiene su destello: elige el color y toca un punto de la rejilla para colocarlo.'));
-      const POS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'], GN = { off: 'Sin destello', auto: 'Color de acento', ...ACCENT_NAMES };
-      for (const id of ['music', ...Object.keys(TAB_NAMES), 'settings']) {
-        const cur = (ST.glow || {})[id] || {}, cc = cur.c || 'auto', cp = cur.p || 'tr';
-        const setG = ch => save({ glow: { ...(ST.glow || {}), [id]: { ...cur, ...ch } } });
-        const box = el('div', 'gl');
-        const sw2 = el('div', 'sws');
-        for (const v of ['auto', 'off', 'violet', 'blue', 'green', 'pink', 'orange', 'red']) {
-          const b = el('button', (v === cc ? 'on ' : '') + (v === 'auto' ? 'auto' : v === 'off' ? 'none' : ''));
-          b.title = GN[v] || v; b.setAttribute('aria-label', GN[v] || v);
-          if (ACCENTS[v]) b.style.background = ACCENTS[v];
-          b.addEventListener('click', () => setG({ c: v }));
-          sw2.append(b);
-        }
-        const grid = el('div', 'gpos');
-        for (const q of POS) {
-          const b = el('button', q === cp ? 'on' : ''); b.setAttribute('aria-label', 'Posición del destello'); b.title = 'Colocar aquí';
-          b.addEventListener('click', () => setG({ p: q }));
-          grid.append(b);
-        }
-        box.append(sw2, grid);
-        setList.append(row(id === 'music' ? 'Música' : id === 'settings' ? 'Ajustes' : TAB_NAMES[id], box));
+      setList.append(el('div', 'set-note', 'Elige una pestaña y ajusta su destello: lo ves aquí mismo mientras lo cambias.'));
+      const GP = ['music', ...Object.keys(TAB_NAMES), 'settings'], gname = id => id === 'music' ? 'Música' : id === 'settings' ? 'Ajustes' : TAB_NAMES[id];
+      if (!GP.includes(S.glowSel)) S.glowSel = 'settings';
+      const id = S.glowSel, cur = (ST.glow || {})[id] || {};
+      const chipsG = el('div', 'gchips');
+      for (const q of GP) {
+        const c = el('button', 'gchip' + (q === id ? ' on' : ''), gname(q)); c.setAttribute('aria-pressed', String(q === id));
+        c.addEventListener('click', () => { S.glowSel = q; applyGlow(); renderSettings(); });
+        chipsG.append(c);
       }
+      setList.append(chipsG);
+      const put = ch => { const g = { ...(ST.glow || {}) }; g[id] = { ...(g[id] || {}), ...ch }; return g; };
+      const GN = { off: 'Sin destello', auto: 'Color de acento', ...ACCENT_NAMES };
+      const cc = cur.c || 'auto', cp = cur.p || 'tr';
+      const box = el('div', 'gl'), sw2 = el('div', 'sws');
+      for (const v of ['auto', 'off', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom']) {
+        const b = el('button', (v === cc ? 'on ' : '') + (v === 'auto' ? 'auto' : v === 'off' ? 'none' : v === 'custom' ? 'custom' : ''));
+        b.title = GN[v] || v; b.setAttribute('aria-label', GN[v] || v);
+        if (ACCENTS[v]) b.style.background = ACCENTS[v];
+        if (v === 'custom') b.style.background = `hsl(${cur.h === undefined ? 270 : cur.h} 85% 60%)`;
+        b.addEventListener('click', () => save({ glow: put({ c: v }) }));
+        sw2.append(b);
+      }
+      const grid = el('div', 'gpos');
+      for (const q of ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br']) {
+        const b = el('button', q === cp ? 'on' : ''); b.setAttribute('aria-label', 'Posición del destello'); b.title = 'Colocar aquí';
+        b.addEventListener('click', () => save({ glow: put({ p: q }) }));
+        grid.append(b);
+      }
+      box.append(sw2, grid);
+      setList.append(row('Color y posición', box));
+      const slider = (label, key, min, max, def, fmt) => {
+        const r = el('input', 'rng'); r.type = 'range'; r.min = min; r.max = max; r.step = 1; r.value = cur[key] === undefined ? def : cur[key];
+        r.setAttribute('aria-label', label);
+        const val = el('span', 'gval', fmt(Number(r.value)));
+        r.addEventListener('input', () => { val.textContent = fmt(Number(r.value)); S.cfg.glow = put({ [key]: Number(r.value) }); applyGlow(); });
+        r.addEventListener('change', () => save({ glow: put({ [key]: Number(r.value) }) }));
+        const w = el('div', 'gl'); w.append(r, val); setList.append(row(label, w));
+      };
+      if (cc === 'custom') slider('Tono', 'h', 0, 359, 270, v => v + '°');
+      slider('Intensidad', 'i', 0, 100, 34, v => v + ' %');
+      slider('Tamaño', 's', 20, 150, 85, v => v + ' %');
+      slider('Difusión', 'f', 0, 100, 50, v => v < 25 ? 'Concentrado' : v > 75 ? 'Esparcido' : v + ' %');
+      const rs = el('div', 'set-actions');
+      rs.append(pill('Restablecer este destello', () => { const g = { ...(ST.glow || {}) }; delete g[id]; save({ glow: g }); }));
+      setList.append(rs);
     }
 
     group('Pestañas visibles');

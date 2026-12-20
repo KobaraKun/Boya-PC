@@ -527,10 +527,10 @@ html[data-anim="off"] #island, html[data-anim="off"] #island * { transition: non
 .pb-ico img { width: 18px; height: 18px; border-radius: 5px; display: block; }
 
 /* ============ estilo «Móvil» (Ajustes → Aspecto → Estilo de la isla) ============ */
-#island { --gx: 90%; --gy: 0%; --gc: var(--accent); }
+#island { --gx: 90%; --gy: 0%; --gc: var(--accent); --gi: 34%; --gs: 85%; --gcore: 25%; }
 html[data-look="movil"] { --card: rgba(var(--ink), .07); --card-line: rgba(var(--ink), .08); --track: rgba(var(--ink), .16); }
 html[data-look="movil"] #island[data-mode="expanded"] {
-  background: radial-gradient(85% 75% at var(--gx) var(--gy), color-mix(in srgb, var(--gc) 34%, transparent) 0%, transparent 72%), var(--bg);
+  background: radial-gradient(var(--gs) calc(var(--gs) * .88) at var(--gx) var(--gy), color-mix(in srgb, var(--gc) var(--gi), transparent) 0%, color-mix(in srgb, var(--gc) calc(var(--gi) * .55), transparent) var(--gcore), transparent 100%), var(--bg);
   border-radius: 32px; }
 html[data-look="movil"] .sys-card { background: var(--card); border: 1px solid var(--card-line); border-radius: 22px; padding: 12px 14px; }
 html[data-look="movil"] .sys-k { letter-spacing: .07em; font-size: 10.5px; }
@@ -554,3 +554,12 @@ html[data-look="movil"] .tabs button.on { background: color-mix(in srgb, var(--a
 .gpos { display: grid; grid-template-columns: repeat(3, 9px); grid-auto-rows: 9px; gap: 3px; padding: 4px; border-radius: 8px; background: rgba(var(--ink), .1); }
 .gpos button { width: 9px; height: 9px; border-radius: 50%; background: rgba(var(--ink), .3); }
 .gpos button.on { background: var(--text); }
+
+.gl .rng { width: 150px; }
+.gval { font-size: 11px; color: var(--muted); min-width: 66px; text-align: right; font-variant-numeric: tabular-nums; }
+.gl .sws button.custom { border: 2px solid transparent; }
+.gl .sws button.custom.on { border-color: var(--text); }
+.gchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
+.gchip { padding: 5px 11px; border-radius: 999px; font-size: 12px; background: rgba(var(--ink), .1); color: var(--muted); }
+.gchip:hover { background: rgba(var(--ink), .18); }
+.gchip.on { background: color-mix(in srgb, var(--accent) 22%, #fff); color: #1a0f3d; font-weight: 600; }

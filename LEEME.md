@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.19.1 — destellos a tu medida
+- En **Destellos** eliges una pestaña y ajustas su destello viéndolo en directo: **color propio** (control de tono), **intensidad**, **tamaño** y **difusión** (de concentrado a esparcido), además del color y la posición de antes. Hay un botón para restablecer cada uno.
+
 ## 0.19.0 — estilo «Móvil» y destellos
 - Nuevo en **Ajustes → Aspecto → «Estilo de la isla»**: **Actual** o **Móvil** (tarjetas redondeadas, barras con degradado, interruptores y pestaña activa como en Boya Móvil).
 - Con el estilo Móvil aparece el apartado **«Destellos»**: cada pestaña (Música, Sonido, Equipo, Ajustes…) tiene su propio destello de color. Eliges el color (o «sin destello») y lo colocas tocando un punto de una rejilla 3×3. Por defecto, el color de acento arriba a la derecha.
