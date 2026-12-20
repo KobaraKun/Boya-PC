@@ -241,6 +241,8 @@ function cleanGlow(g) {
 const ACCENTS_OK = ['auto', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom'];
 const THEMES_OK = ['dark', 'translucent', 'light', 'contrast', 'auto-time', 'auto-system'];
 const ANIMS_OK = ['normal', 'fast', 'off'];
+const FONTS_OK = ['system', 'round', 'tech', 'mono', 'classic'], ICONS_OK = ['thin', 'normal', 'bold', 'filled'];
+const ANIM_OPEN_OK = ['spring', 'smooth', 'fade'], ANIM_PANEL_OK = ['slide', 'fade', 'none'];
 const HIDEABLE_TABS = ['sound', 'bright', 'output', 'conn', 'apps', 'launcher', 'phone', 'system']; // Música y Ajustes siempre visibles
 const TAB_IDS = ['music', 'sound', 'bright', 'output', 'conn', 'apps', 'launcher', 'phone', 'system', 'settings'];
 const COVERS_OK = ['small', 'normal', 'large', 'round', 'off'];
@@ -282,6 +284,10 @@ function settings() {
     hue: Number.isInteger(c.hue) && c.hue >= 0 && c.hue < 360 ? c.hue : 210,
     glass: typeof c.glass === 'number' && c.glass >= 0.3 && c.glass <= 0.95 ? c.glass : 0.64,
     anim: ANIMS_OK.includes(c.anim) ? c.anim : 'normal',
+    font: FONTS_OK.includes(c.font) ? c.font : 'system',
+    iconStyle: ICONS_OK.includes(c.iconStyle) ? c.iconStyle : 'normal',
+    animOpen: ANIM_OPEN_OK.includes(c.animOpen) ? c.animOpen : 'spring',
+    animPanel: ANIM_PANEL_OK.includes(c.animPanel) ? c.animPanel : 'slide',
     coverStyle: COVERS_OK.includes(c.coverStyle) ? c.coverStyle : 'normal',
     musicStyle: c.musicStyle === 'classic' ? 'classic' : 'now',
     tabStyle: ['classic', 'line'].includes(c.tabStyle) ? c.tabStyle : 'pills',
@@ -359,6 +365,10 @@ function cleanPatch(p) {
   if (Number.isInteger(p.hue) && p.hue >= 0 && p.hue < 360) o.hue = p.hue;
   if (typeof p.glass === 'number' && p.glass >= 0.3 && p.glass <= 0.95) o.glass = Math.round(p.glass * 100) / 100;
   if (ANIMS_OK.includes(p.anim)) o.anim = p.anim;
+  if (FONTS_OK.includes(p.font)) o.font = p.font;
+  if (ICONS_OK.includes(p.iconStyle)) o.iconStyle = p.iconStyle;
+  if (ANIM_OPEN_OK.includes(p.animOpen)) o.animOpen = p.animOpen;
+  if (ANIM_PANEL_OK.includes(p.animPanel)) o.animPanel = p.animPanel;
   if (COVERS_OK.includes(p.coverStyle)) o.coverStyle = p.coverStyle;
   if (['now', 'classic'].includes(p.musicStyle)) o.musicStyle = p.musicStyle;
   if (['pills', 'classic', 'line'].includes(p.tabStyle)) o.tabStyle = p.tabStyle;
@@ -481,7 +491,11 @@ const REMOTE_SCHEMA = [
     NM('glass', 'Transparencia del cristal', 0.3, 0.95, 0.01, 0.01, '%'),
     SG('shape', 'Forma', [['Redonda', 'round'], ['Cuadrada', 'square']]),
     SG('anim', 'Animaciones', [['Normal', 'normal'], ['Rápidas', 'fast'], ['Sin animar', 'off']]),
+    SG('animOpen', 'Al abrir y cerrar la isla', [['Con rebote', 'spring'], ['Suave', 'smooth'], ['Fundido', 'fade']]),
+    SG('animPanel', 'Al cambiar de pestaña', [['Deslizar', 'slide'], ['Fundido', 'fade'], ['Nada', 'none']]),
     SG('scale', 'Tamaño', [['Pequeño', 0.85], ['Normal', 1], ['Grande', 1.2], ['Muy grande', 1.4]]),
+    SG('font', 'Fuente', [['Windows', 'system'], ['Redonda', 'round'], ['Técnica', 'tech'], ['Mono', 'mono'], ['Clásica', 'classic']]),
+    SG('iconStyle', 'Iconos de las pestañas', [['Finos', 'thin'], ['Normales', 'normal'], ['Gruesos', 'bold'], ['Rellenos', 'filled']]),
     SG('look', 'Estilo de la isla', [['Actual', 'classic'], ['Móvil', 'movil']]),
     SG('tabStyle', 'Estilo de las pestañas', [['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']]),
     SG('musicStyle', 'Estilo del panel de música', [['Now Bar', 'now'], ['Clásico', 'classic']]),

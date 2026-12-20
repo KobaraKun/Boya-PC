@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.21.0 — fuente, iconos y animaciones a elegir
+- En **Ajustes → Aspecto**: **Fuente** (Windows, Redonda, Técnica, Mono, Clásica), **Iconos de las pestañas** (Finos, Normales, Gruesos, Rellenos), **Al abrir y cerrar la isla** (con rebote, suave, fundido) y **Al cambiar de pestaña** (deslizar, fundido, nada). Todo se puede cambiar también desde Boya Móvil.
+- Las fuentes dependen de las que tenga tu Windows; si no está alguna, se usa la normal.
+
 ## 0.20.0 — esconder Boya con un atajo
 - Nuevo atajo **`Ctrl + Alt + H`** (cambiable en Ajustes → Atajos): esconde la isla y el dock del todo, y al volver a pulsarlo reaparecen. También está en el menú de la bandeja («Esconder Boya» / «Mostrar Boya»). No se guarda: al reiniciar Boya vuelve a verse. Mientras está escondida no se ven los avisos.
 

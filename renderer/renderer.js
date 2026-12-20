@@ -103,6 +103,10 @@
     if (c.shape) root.dataset.shape = c.shape;
     if (typeof c.glass === 'number') root.style.setProperty('--glass', String(c.glass));
     if (c.anim) root.dataset.anim = c.anim;
+    if (c.font) root.dataset.font = c.font;
+    if (c.iconStyle) root.dataset.icons = c.iconStyle;
+    if (c.animOpen) root.dataset.aopen = c.animOpen;
+    if (c.animPanel) root.dataset.apanel = c.animPanel;
     if (Array.isArray(c.hiddenTabs)) { S.hiddenTabs = c.hiddenTabs; applyTabs(); }
     if (c.coverStyle) island.dataset.cover = c.coverStyle;
     if (c.tabStyle) island.dataset.tabs = ['classic', 'line'].includes(c.tabStyle) ? c.tabStyle : 'pills';
@@ -1082,6 +1086,8 @@
       h.addEventListener('change', () => save({ accent: 'custom', hue: Number(h.value) }));
       setList.append(row('Tono', h));
     }
+    setList.append(row('Fuente', seg([['Windows', 'system'], ['Redonda', 'round'], ['Técnica', 'tech'], ['Mono', 'mono'], ['Clásica', 'classic']], ST.font || 'system', v => save({ font: v }))));
+    setList.append(row('Iconos de las pestañas', seg([['Finos', 'thin'], ['Normales', 'normal'], ['Gruesos', 'bold'], ['Rellenos', 'filled']], ST.iconStyle || 'normal', v => save({ iconStyle: v }))));
     setList.append(row('Estilo de la isla', seg([['Actual', 'classic'], ['Móvil', 'movil']], ST.look || 'classic', v => save({ look: v }))));
     setList.append(row('Estilo de las pestañas', seg([['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']], ST.tabStyle || 'pills', v => save({ tabStyle: v }))));
     setList.append(row('Estilo del panel de música', seg([['Now Bar', 'now'], ['Clásico', 'classic']], ST.musicStyle || 'now', v => save({ musicStyle: v }))));
@@ -1089,6 +1095,8 @@
     setList.append(row('Bordes', seg([['Redondeados', 'round'], ['Cuadrados', 'square']], ST.shape, v => save({ shape: v }))));
     setList.append(row('Tamaño', seg([['85 %', 0.85], ['100 %', 1], ['120 %', 1.2], ['140 %', 1.4]], ST.scale, v => save({ scale: v }))));
     setList.append(row('Posición', seg([['Centro', 'center'], ['Izquierda', 'left'], ['Derecha', 'right']], ST.pos, v => save({ pos: v }))));
+    setList.append(row('Al abrir y cerrar la isla', seg([['Con rebote', 'spring'], ['Suave', 'smooth'], ['Fundido', 'fade']], ST.animOpen || 'spring', v => save({ animOpen: v }))));
+    setList.append(row('Al cambiar de pestaña', seg([['Deslizar', 'slide'], ['Fundido', 'fade'], ['Nada', 'none']], ST.animPanel || 'slide', v => save({ animPanel: v }))));
     setList.append(row('Animaciones', seg([['Normales', 'normal'], ['Rápidas', 'fast'], ['Ninguna', 'off']], ST.anim, v => save({ anim: v }))));
 
     if (ST.look === 'movil') {

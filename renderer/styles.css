@@ -563,3 +563,21 @@ html[data-look="movil"] .tabs button.on { background: color-mix(in srgb, var(--a
 .gchip { padding: 5px 11px; border-radius: 999px; font-size: 12px; background: rgba(var(--ink), .1); color: var(--muted); }
 .gchip:hover { background: rgba(var(--ink), .18); }
 .gchip.on { background: color-mix(in srgb, var(--accent) 22%, #fff); color: #1a0f3d; font-weight: 600; }
+
+/* ============ fuente, tamaño de texto, iconos y animaciones a elegir ============ */
+html[data-font="round"] body { font-family: "Segoe UI Variable Display", "Trebuchet MS", "Segoe UI", sans-serif; letter-spacing: .01em; }
+html[data-font="tech"] body { font-family: Bahnschrift, "Segoe UI", sans-serif; }
+html[data-font="mono"] body { font-family: "Cascadia Mono", Consolas, monospace; font-size: .92em; }
+html[data-font="classic"] body { font-family: Georgia, "Times New Roman", serif; }
+html[data-icons="thin"] .tabs button svg { stroke-width: 1.2; }
+html[data-icons="bold"] .tabs button svg { stroke-width: 2.5; }
+html[data-icons="filled"] .tabs button svg { fill: color-mix(in srgb, currentColor 28%, transparent); stroke-width: 1.6; }
+html[data-icons="filled"] .tabs button svg [fill="currentColor"] { fill: currentColor; }
+/* apertura de la isla */
+html[data-aopen="smooth"] #island, html[data-aopen="smooth"] #island[data-mode="expanded"] { transition: width .38s var(--ease), height .38s var(--ease), border-radius .38s var(--ease), background .6s; }
+html[data-aopen="fade"] #island, html[data-aopen="fade"] #island[data-mode="expanded"] { transition: width .01s, height .01s, border-radius .01s, background .6s, opacity .25s; }
+html[data-aopen="fade"] #island[data-mode="expanded"] .panel.in { animation: fadeOnly .35s ease both; }
+/* cambio de pestaña */
+html[data-apanel="fade"] .panel.in { --dx: 0px !important; animation: fadeOnly .3s ease both; }
+html[data-apanel="none"] .panel.in { animation: none; }
+@keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
