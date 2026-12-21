@@ -97,9 +97,48 @@
     st.setProperty('--gi', inten + '%'); st.setProperty('--gs', size + '%');
     st.setProperty('--gcore', Math.round((100 - spread) * 0.5) + '%');   // 0 % = difuso; 50 % = concentrado
   }
+  // Tema propio: colores de fondo y de texto a elección; el resto (tarjetas, barras, bordes) se deriva de ellos.
+  function paintCustomTheme() {
+    const root = document.documentElement, st = root.style;
+    const names = ['--bg', '--bg-x', '--text', '--ink', '--muted', '--fill', '--on-fill', '--mix', '--mix-inv', '--edge'];
+    if (S.themePref !== 'custom' || !/^#[0-9a-f]{6}$/i.test(S.customBg || '') || !/^#[0-9a-f]{6}$/i.test(S.customText || '')) { names.forEach(n => st.removeProperty(n)); return; }
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const tx = rgb(S.customText);
+    st.setProperty('--bg', S.customBg); st.setProperty('--bg-x', S.customBg);
+    st.setProperty('--text', S.customText); st.setProperty('--ink', tx.join(', '));
+    st.setProperty('--muted', `rgba(${tx.join(', ')}, .62)`); st.setProperty('--fill', S.customText); st.setProperty('--on-fill', S.customBg);
+    st.setProperty('--mix', S.customBg); st.setProperty('--mix-inv', S.customText); st.setProperty('--edge', `rgba(${tx.join(', ')}, .14)`);
+  }
+  // Fondo: normal, dos colores, liso o una imagen tuya (se carga una sola vez).
+  async function paintBackground(c) {
+    if (c.bgStyle) island.dataset.bgs = c.bgStyle;
+    const root = document.documentElement;
+    if (c.bg2) island.style.setProperty('--bg2', c.bg2);
+    if (c.bgDim) island.style.setProperty('--bgdim', String(c.bgDim));
+    const want = (c.bgStyle || island.dataset.bgs) === 'image' && (c.bgImage === undefined ? S.cfg.bgImage : c.bgImage);
+    if (want && (!S.bgLoaded || c.bgFresh)) {
+      S.bgLoaded = true;
+      try { const u = await api.bgGet(); if (u) island.style.setProperty('--bgimg', `url("${u}")`); } catch {}
+    }
+    island.dataset.bgimg = want ? 'on' : 'off';
+  }
+  // Isla compacta: orden de lo que va a la derecha y lado de la portada
+  function paintCompactOrder(c) {
+    const cfg = Object.assign({}, S.cfg, c), ord = cfg.compactOrder || ['bat', 'pbat', 'eq', 'clock'];
+    const ids = { bat: '#cBat', pbat: '#cPhBat', eq: '#eq', clock: '#cClock' };
+    ord.forEach((k, i) => { const e = ids[k] && $(ids[k]); if (e) e.style.order = String(i); });
+    island.dataset.cside = cfg.compactCoverSide === 'right' ? 'right' : 'left';
+  }
   function applyTheme(c) {
     const root = document.documentElement;
-    if (c.theme) { S.themePref = c.theme; paintTheme(); }
+    if (c.customBg || c.customText || c.theme) {
+      if (c.customBg) S.customBg = c.customBg;
+      if (c.customText) S.customText = c.customText;
+      paintCustomTheme();
+    }
+    if (c.theme) { S.themePref = c.theme; paintTheme(); paintCustomTheme(); }
+    if (c.bgStyle || c.bg2 || c.bgDim || c.bgImage !== undefined) paintBackground(c);
+    if (c.compactOrder || c.compactCoverSide) paintCompactOrder(c);
     if (c.shape) root.dataset.shape = c.shape;
     if (typeof c.glass === 'number') root.style.setProperty('--glass', String(c.glass));
     if (c.anim) root.dataset.anim = c.anim;
@@ -948,7 +987,7 @@
   const SET_HINT = 'Los cambios se guardan al momento.';
   const ACCENT_NAMES = { auto: 'Según la portada', violet: 'Violeta', blue: 'Azul', green: 'Verde', pink: 'Rosa', orange: 'Naranja', red: 'Rojo', custom: 'Color propio' };
   const TAB_NAMES = { sound: 'Sonido', bright: 'Brillo', output: 'Salida', conn: 'Conexiones', apps: 'Apps', launcher: 'Lanzador', phone: 'Móvil', system: 'Equipo' };
-  const MANUAL_THEMES = ['dark', 'translucent', 'light', 'contrast'];
+  const MANUAL_THEMES = ['dark', 'translucent', 'light', 'contrast', 'custom'];
   const BRIDGE_TXT = { ok: 'Funcionando', starting: 'Arrancando…', restarting: 'Reiniciando…', failed: 'Parado por un fallo' };
   const KEY_LABELS = { toggle: 'Mostrar / ocultar la isla', launcher: 'Abrir el lanzador', mute: 'Silenciar / activar sonido', hide: 'Esconder / mostrar Boya del todo' };
   let ST = null, capturing = false, setMsgTimer = 0;
@@ -1057,8 +1096,13 @@
     const group = t => { const g = el('div', 'set-group', t); g.dataset.key = t; setList.append(g); };
 
     group('Aspecto');
-    setList.append(row('Tema', seg([['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Contraste', 'contrast']],
+    setList.append(row('Tema', seg([['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Contraste', 'contrast'], ['Propio', 'custom']],
       MANUAL_THEMES.includes(ST.theme) ? ST.theme : null, v => save({ theme: v }))));
+    if (ST.theme === 'custom') {
+      const pick = (label, key, def) => { const i = el('input', 'colorpick'); i.type = 'color'; i.value = ST[key] || def; i.setAttribute('aria-label', label);
+        i.addEventListener('input', () => applyTheme({ theme: 'custom', [key]: i.value })); i.addEventListener('change', () => save({ [key]: i.value })); setList.append(row(label, i)); };
+      pick('Color de fondo', 'customBg', '#101018'); pick('Color del texto', 'customText', '#f4f4f6');
+    }
     setList.append(row('Tema automático', seg([['No', 'manual'], ['Según la hora', 'auto-time'], ['Como Windows', 'auto-system']],
       MANUAL_THEMES.includes(ST.theme) ? 'manual' : ST.theme, v => save({ theme: v === 'manual' ? (S.lastManual || 'dark') : v }))));
     if (MANUAL_THEMES.includes(ST.theme)) S.lastManual = ST.theme;
@@ -1085,6 +1129,17 @@
       h.addEventListener('input', () => applyTheme({ accent: 'custom', hue: Number(h.value) }));
       h.addEventListener('change', () => save({ accent: 'custom', hue: Number(h.value) }));
       setList.append(row('Tono', h));
+    }
+    setList.append(row('Fondo de la isla', seg([['Normal', 'default'], ['Dos colores', 'duo'], ['Liso', 'plain'], ['Imagen', 'image']], ST.bgStyle || 'default', v => save({ bgStyle: v }))));
+    if (ST.bgStyle === 'duo') { const i = el('input', 'colorpick'); i.type = 'color'; i.value = ST.bg2 || '#2563eb'; i.setAttribute('aria-label', 'Segundo color');
+      i.addEventListener('input', () => island.style.setProperty('--bg2', i.value)); i.addEventListener('change', () => save({ bg2: i.value })); setList.append(row('Segundo color (el primero es el de acento)', i)); }
+    if (ST.bgStyle === 'image') {
+      const bx = el('div', 'set-actions');
+      bx.append(pill(ST.bgImage ? 'Cambiar imagen…' : 'Elegir imagen…', async () => { const r = await api.bgPick(); if (r && r.error) sayS(r.error); else if (r && r.ok) { S.bgLoaded = false; applyTheme({ bgStyle: 'image', bgImage: true, bgFresh: true }); } }));
+      if (ST.bgImage) bx.append(pill('Quitar imagen', async () => { await api.bgClear(); }));
+      setList.append(bx);
+      setList.append(row('Oscurecer la imagen', seg([['Poco', 0.35], ['Medio', 0.55], ['Mucho', 0.75]], ST.bgDim || 0.55, v => save({ bgDim: v }))));
+      setList.append(el('div', 'set-note', 'La imagen se guarda reducida en tu PC y no sale de él.'));
     }
     setList.append(row('Fuente', seg([['Windows', 'system'], ['Redonda', 'round'], ['Técnica', 'tech'], ['Mono', 'mono'], ['Clásica', 'classic']], ST.font || 'system', v => save({ font: v }))));
     setList.append(row('Iconos de las pestañas', seg([['Finos', 'thin'], ['Normales', 'normal'], ['Gruesos', 'bold'], ['Rellenos', 'filled']], ST.iconStyle || 'normal', v => save({ iconStyle: v }))));
@@ -1205,6 +1260,18 @@
     } else setList.append(el('div', 'set-note', 'Para ocultar una app (por ejemplo «Sonidos del sistema»), pulsa la ✕ que sale al pasar el ratón por su fila.'));
 
     group('Isla compacta');
+    setList.append(row('Portada', seg([['Izquierda', 'left'], ['Derecha', 'right']], ST.compactCoverSide || 'left', v => save({ compactCoverSide: v }))));
+    {
+      const CN = { bat: 'Batería del PC', pbat: 'Batería del móvil', eq: 'Ecualizador', clock: 'Reloj' }, co = ST.compactOrder || ['bat', 'pbat', 'eq', 'clock'];
+      co.forEach((id, i) => {
+        const box = el('div', 'ord-btns');
+        const up = pill('◀', () => { if (i > 0) { const o = [...co]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; save({ compactOrder: o }); } });
+        const dn = pill('▶', () => { if (i < co.length - 1) { const o = [...co]; [o[i + 1], o[i]] = [o[i], o[i + 1]]; save({ compactOrder: o }); } });
+        up.setAttribute('aria-label', 'Mover a la izquierda ' + CN[id]); dn.setAttribute('aria-label', 'Mover a la derecha ' + CN[id]);
+        up.disabled = i === 0; dn.disabled = i === co.length - 1; box.append(up, dn);
+        setList.append(row('Orden a la derecha: ' + (i + 1) + '. ' + CN[id], box));
+      });
+    }
     setList.append(row('Ancho', seg([['Estrecha', 'narrow'], ['Normal', 'normal'], ['Ancha', 'wide']], ST.compactWidth, v => save({ compactWidth: v }))));
     setList.append(row('Al pausar la música', seg([['Mostrar canción', 'song'], ['Solo la hora', 'clock']], ST.pauseInfo || 'song', v => save({ pauseInfo: v }))));
     setList.append(row('Texto mientras suena', seg([['Título y artista', 'both'], ['Título', 'title'], ['Artista', 'artist']], ST.compactInfo, v => save({ compactInfo: v }))));

@@ -581,3 +581,12 @@ html[data-aopen="fade"] #island[data-mode="expanded"] .panel.in { animation: fad
 html[data-apanel="fade"] .panel.in { --dx: 0px !important; animation: fadeOnly .3s ease both; }
 html[data-apanel="none"] .panel.in { animation: none; }
 @keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
+
+/* ============ fondos, tema propio e isla compacta ============ */
+#bgImg { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .4s; background: linear-gradient(color-mix(in srgb, var(--bg) calc(var(--bgdim, .55) * 100%), transparent), color-mix(in srgb, var(--bg) calc(var(--bgdim, .55) * 100%), transparent)), var(--bgimg) center / cover no-repeat; filter: blur(14px) saturate(1.1); transform: scale(1.15); }
+#island[data-bgimg="on"][data-mode="expanded"] #bgImg { opacity: 1; }
+html:not([data-look="movil"]) #island[data-bgs="duo"][data-mode="expanded"] { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 48%, var(--bg)) 0%, var(--bg) 52%, color-mix(in srgb, var(--bg2, #2563eb) 48%, var(--bg)) 100%); }
+html:not([data-look="movil"]) #island[data-bgs="plain"][data-mode="expanded"] { background: var(--bg); }
+html[data-look="movil"] #island[data-bgs="plain"][data-mode="expanded"] { background: var(--bg); }
+.colorpick { width: 44px; height: 28px; padding: 0; border: 2px solid rgba(var(--ink), .3); border-radius: 8px; background: none; cursor: pointer; }
+#island[data-cside="right"] .c-art { order: 5; }

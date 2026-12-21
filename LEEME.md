@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.22.0 — tema propio, fondos e isla compacta a medida
+- **Tema → Propio**: eliges el color de fondo y el del texto; lo demás se deriva de ellos (el dock también).
+- **Fondo de la isla**: Normal, Dos colores (acento + otro), Liso o una **imagen tuya** difuminada y oscurecida a tu gusto. La imagen se guarda reducida en tu PC y no sale de él.
+- **Isla compacta**: la portada puede ir a la derecha, y el orden de batería del PC, batería del móvil, ecualizador y reloj se cambia con flechas.
+
 ## 0.21.0 — fuente, iconos y animaciones a elegir
 - En **Ajustes → Aspecto**: **Fuente** (Windows, Redonda, Técnica, Mono, Clásica), **Iconos de las pestañas** (Finos, Normales, Gruesos, Rellenos), **Al abrir y cerrar la isla** (con rebote, suave, fundido) y **Al cambiar de pestaña** (deslizar, fundido, nada). Todo se puede cambiar también desde Boya Móvil.
 - Las fuentes dependen de las que tenga tu Windows; si no está alguna, se usa la normal.

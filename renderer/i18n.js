@@ -52,6 +52,7 @@
     'Dejar que el móvil cambie estos ajustes': 'Let the phone change these settings',
     'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.': 'From Boya Mobile ("Remote control" screen). It cannot touch shortcuts, update repositories, app paths or the link key.',
     'Fuente': 'Font', 'Iconos de las pestañas': 'Tab icons', 'Al abrir y cerrar la isla': 'When opening and closing', 'Al cambiar de pestaña': 'When switching tabs',
+    'Color de fondo': 'Background color', 'Color del texto': 'Text color', 'Fondo de la isla': 'Island background', 'Oscurecer la imagen': 'Darken the image',
     'Esconder / mostrar Boya del todo': 'Hide / show Boya completely',
     'Dejar que el móvil controle el PC': 'Let the phone control the PC',
     'Avisar al móvil: batería del PC baja': 'Alert the phone: PC battery low',

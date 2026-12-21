@@ -141,7 +141,7 @@ function placeDock(r) {
 }
 function dockCfg() {
   const s = settings();
-  return { theme: s.theme, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, dockPreview: s.dockPreview, accentRgb: s.accent === 'auto' ? coverAccent : '', lang: s.lang };
+  return { theme: s.theme, customBg: s.customBg, customText: s.customText, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, dockPreview: s.dockPreview, accentRgb: s.accent === 'auto' ? coverAccent : '', lang: s.lang };
 }
 let coverAccent = '';               // color de la portada (acento «Auto»), para que el dock lo siga
 let dockTimer = null, dockTick = 0;
@@ -199,6 +199,7 @@ function applyDock() {
 let fsDisp = null;                  // id de la pantalla con una app a pantalla completa
 // Esconder Boya a mano (atajo o bandeja): isla y docks desaparecen hasta volver a pulsarlo. No se guarda: al reiniciar vuelve a verse.
 let manualHide = false;
+const bgImageFile = () => path.join(app.getPath('userData'), 'fondo.jpg');
 function toggleHidden() { manualHide = !manualHide; applyFs(); rebuildMenu(); return manualHide; }
 const dockHiddenByFs = id => manualHide || (settings().hideFullscreen && fsDisp !== null && fsDisp === id);
 function applyFs() {
@@ -239,7 +240,11 @@ function cleanGlow(g) {
   return o;
 }
 const ACCENTS_OK = ['auto', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom'];
-const THEMES_OK = ['dark', 'translucent', 'light', 'contrast', 'auto-time', 'auto-system'];
+const THEMES_OK = ['dark', 'translucent', 'light', 'contrast', 'custom', 'auto-time', 'auto-system'];
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const BGS_OK = ['default', 'duo', 'plain', 'image'], BGDIM_OK = [0.35, 0.55, 0.75];
+const COMPACT_ITEMS = ['bat', 'pbat', 'eq', 'clock'];
+const normCompactOrder = o => { const a = Array.isArray(o) ? o.filter((x, i) => COMPACT_ITEMS.includes(x) && o.indexOf(x) === i) : []; return [...a, ...COMPACT_ITEMS.filter(x => !a.includes(x))]; };
 const ANIMS_OK = ['normal', 'fast', 'off'];
 const FONTS_OK = ['system', 'round', 'tech', 'mono', 'classic'], ICONS_OK = ['thin', 'normal', 'bold', 'filled'];
 const ANIM_OPEN_OK = ['spring', 'smooth', 'fade'], ANIM_PANEL_OK = ['slide', 'fade', 'none'];
@@ -280,6 +285,14 @@ function settings() {
     scale: c.scale || 1,
     pos: c.pos || 'center',
     theme: THEMES_OK.includes(c.theme) ? c.theme : 'dark',
+    customBg: HEX_RE.test(c.customBg) ? c.customBg : '#101018',
+    customText: HEX_RE.test(c.customText) ? c.customText : '#f4f4f6',
+    bgStyle: BGS_OK.includes(c.bgStyle) ? c.bgStyle : 'default',
+    bg2: HEX_RE.test(c.bg2) ? c.bg2 : '#2563eb',
+    bgDim: BGDIM_OK.includes(c.bgDim) ? c.bgDim : 0.55,
+    bgImage: !!c.bgImage && fs.existsSync(bgImageFile()),
+    compactOrder: normCompactOrder(c.compactOrder),
+    compactCoverSide: c.compactCoverSide === 'right' ? 'right' : 'left',
     accent: ACCENTS_OK.includes(c.accent) ? c.accent : 'auto',
     hue: Number.isInteger(c.hue) && c.hue >= 0 && c.hue < 360 ? c.hue : 210,
     glass: typeof c.glass === 'number' && c.glass >= 0.3 && c.glass <= 0.95 ? c.glass : 0.64,
@@ -361,6 +374,11 @@ function cleanPatch(p) {
   if ([0.85, 1, 1.2, 1.4].includes(p.scale)) o.scale = p.scale;
   if (['center', 'left', 'right'].includes(p.pos)) o.pos = p.pos;
   if (THEMES_OK.includes(p.theme)) o.theme = p.theme;
+  for (const k of ['customBg', 'customText', 'bg2']) if (HEX_RE.test(p[k])) o[k] = p[k].toLowerCase();
+  if (BGS_OK.includes(p.bgStyle)) o.bgStyle = p.bgStyle;
+  if (BGDIM_OK.includes(p.bgDim)) o.bgDim = p.bgDim;
+  if (Array.isArray(p.compactOrder)) o.compactOrder = normCompactOrder(p.compactOrder);
+  if (p.compactCoverSide === 'left' || p.compactCoverSide === 'right') o.compactCoverSide = p.compactCoverSide;
   if (ACCENTS_OK.includes(p.accent)) o.accent = p.accent;
   if (Number.isInteger(p.hue) && p.hue >= 0 && p.hue < 360) o.hue = p.hue;
   if (typeof p.glass === 'number' && p.glass >= 0.3 && p.glass <= 0.95) o.glass = Math.round(p.glass * 100) / 100;
@@ -485,7 +503,7 @@ const SG = (k, l, o) => ({ k, t: 'seg', l, o });
 const NM = (k, l, min, max, step, f, u) => ({ k, t: 'num', l, min, max, step, f, u });
 const REMOTE_SCHEMA = [
   { id: 'look', t: 'Aspecto', items: [
-    SG('theme', 'Tema', [['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Alto contraste', 'contrast'], ['Auto (hora)', 'auto-time'], ['Auto (sistema)', 'auto-system']]),
+    SG('theme', 'Tema', [['Oscuro', 'dark'], ['Translúcido', 'translucent'], ['Claro', 'light'], ['Alto contraste', 'contrast'], ['Propio', 'custom'], ['Auto (hora)', 'auto-time'], ['Auto (sistema)', 'auto-system']]),
     SG('accent', 'Color de acento', [['Auto (portada)', 'auto'], ['Violeta', 'violet'], ['Azul', 'blue'], ['Verde', 'green'], ['Rosa', 'pink'], ['Naranja', 'orange'], ['Rojo', 'red'], ['Personalizado', 'custom']]),
     NM('hue', 'Tono personalizado', 0, 359, 1, 1, '°'),
     NM('glass', 'Transparencia del cristal', 0.3, 0.95, 0.01, 0.01, '%'),
@@ -494,6 +512,8 @@ const REMOTE_SCHEMA = [
     SG('animOpen', 'Al abrir y cerrar la isla', [['Con rebote', 'spring'], ['Suave', 'smooth'], ['Fundido', 'fade']]),
     SG('animPanel', 'Al cambiar de pestaña', [['Deslizar', 'slide'], ['Fundido', 'fade'], ['Nada', 'none']]),
     SG('scale', 'Tamaño', [['Pequeño', 0.85], ['Normal', 1], ['Grande', 1.2], ['Muy grande', 1.4]]),
+    SG('bgStyle', 'Fondo de la isla', [['Normal', 'default'], ['Dos colores', 'duo'], ['Liso', 'plain'], ['Imagen', 'image']]),
+    SG('compactCoverSide', 'Portada en la isla compacta', [['Izquierda', 'left'], ['Derecha', 'right']]),
     SG('font', 'Fuente', [['Windows', 'system'], ['Redonda', 'round'], ['Técnica', 'tech'], ['Mono', 'mono'], ['Clásica', 'classic']]),
     SG('iconStyle', 'Iconos de las pestañas', [['Finos', 'thin'], ['Normales', 'normal'], ['Gruesos', 'bold'], ['Rellenos', 'filled']]),
     SG('look', 'Estilo de la isla', [['Actual', 'classic'], ['Móvil', 'movil']]),
@@ -937,6 +957,23 @@ function registerIpcExtras() {
   });
   ipcHandle('settings-get', () => ({ settings: settings(), bridge: lastBridge, packaged: app.isPackaged }));
   ipcHandle('settings-set', (_e, p) => applySettings(p));
+
+  // Imagen de fondo: se copia (reducida y en JPG) a la carpeta de datos de Boya; nunca se manda por la red.
+  ipcHandle('bg-pick', async () => {
+    const r = await dialog.showOpenDialog({ title: 'Elegir imagen de fondo', properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    try {
+      if (fs.statSync(r.filePaths[0]).size > 25 * 1024 * 1024) return { error: 'La imagen pesa demasiado.' };
+      let img = nativeImage.createFromPath(r.filePaths[0]);
+      if (img.isEmpty()) return { error: 'No se pudo leer la imagen.' };
+      const sz = img.getSize(); if (sz.width > 900) img = img.resize({ width: 900, quality: 'good' });
+      fs.writeFileSync(bgImageFile(), img.toJPEG(78));
+      writeCfg({ ...readCfg(), bgImage: true, bgStyle: 'image' });
+      sendConfig(); return { ok: true };
+    } catch { return { error: 'No se pudo guardar la imagen.' }; }
+  });
+  ipcHandle('bg-clear', () => { try { fs.unlinkSync(bgImageFile()); } catch {} writeCfg({ ...readCfg(), bgImage: false, bgStyle: readCfg().bgStyle === 'image' ? 'default' : readCfg().bgStyle }); sendConfig(); return { ok: true }; });
+  ipcHandle('bg-get', () => { try { return 'data:image/jpeg;base64,' + fs.readFileSync(bgImageFile()).toString('base64'); } catch { return ''; } });
 
   ipcHandle('settings-export', async () => {
     const r = await dialog.showSaveDialog({ title: 'Guardar ajustes de Boya', defaultPath: 'boya-ajustes.json', filters: [{ name: 'Ajustes de Boya', extensions: ['json'] }] });

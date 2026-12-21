@@ -20,6 +20,15 @@
     if (!c) return;
     S.cfg = { ...S.cfg, ...c };
     root.dataset.theme = resolveTheme(S.cfg.theme);
+    {
+      const names = ['--bg', '--bg-x', '--text', '--ink', '--muted', '--fill', '--on-fill', '--mix', '--mix-inv', '--edge'], ok = h => /^#[0-9a-f]{6}$/i.test(h || '');
+      if (S.cfg.theme === 'custom' && ok(S.cfg.customBg) && ok(S.cfg.customText)) {
+        const tx = [1, 3, 5].map(i => parseInt(S.cfg.customText.slice(i, i + 2), 16)), st = root.style;
+        st.setProperty('--bg', S.cfg.customBg); st.setProperty('--bg-x', S.cfg.customBg); st.setProperty('--text', S.cfg.customText); st.setProperty('--ink', tx.join(', '));
+        st.setProperty('--muted', `rgba(${tx.join(', ')}, .62)`); st.setProperty('--fill', S.cfg.customText); st.setProperty('--on-fill', S.cfg.customBg);
+        st.setProperty('--mix', S.cfg.customBg); st.setProperty('--mix-inv', S.cfg.customText); st.setProperty('--edge', `rgba(${tx.join(', ')}, .14)`);
+      } else names.forEach(n => root.style.removeProperty(n));
+    }
     root.dataset.shape = S.cfg.shape === 'square' ? 'square' : 'round';
     root.dataset.size = SIZES[S.cfg.dockSize] ? S.cfg.dockSize : 'normal';
     root.dataset.anim = ['fast', 'off'].includes(S.cfg.anim) ? S.cfg.anim : 'normal';
