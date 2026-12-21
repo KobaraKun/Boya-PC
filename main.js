@@ -222,6 +222,8 @@ function applyFs() {
 }
 
 // ---- ajustes ----
+const CLIP_EXCLUDE_DEFAULT = ['keepass', 'keepassxc', 'bitwarden', '1password', 'lastpass', 'dashlane', 'nordpass', 'keeper', 'proton pass', 'protonpass', 'roboform', 'enpass'];
+const cleanProgs = l => (Array.isArray(l) ? l : []).map(x => String(x || '').toLowerCase().trim()).filter((x, i, a) => x && x.length <= 40 && /^[a-z0-9 ._-]+$/.test(x) && a.indexOf(x) === i).slice(0, 30);
 const GLOW_COLORS = ['auto', 'off', 'custom', 'violet', 'blue', 'green', 'pink', 'orange', 'red'];
 const GLOW_POS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
 // Destello del estilo «Móvil»: por pestaña, un color y una posición. Lo desconocido se descarta.
@@ -343,6 +345,10 @@ function settings() {
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
     pcAlertDl: c.pcAlertDl === true,
+    pcAlertPower: c.pcAlertPower === true,
+    clipSync: c.clipSync === true,
+    clipSkipPwd: c.clipSkipPwd !== false,
+    clipExclude: Array.isArray(c.clipExclude) ? cleanProgs(c.clipExclude) : CLIP_EXCLUDE_DEFAULT,
     compactClock: c.compactClock !== false,
     expandOn: c.expandOn === 'hover' ? 'hover' : 'click',
     pauseInfo: c.pauseInfo === 'clock' ? 'clock' : 'song',
@@ -423,7 +429,8 @@ function cleanPatch(p) {
   if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
   if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
   if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
-  for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl']) if (typeof p[k] === 'boolean') o[k] = p[k];
+  if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
+  for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
   if (['song', 'clock'].includes(p.pauseInfo)) o.pauseInfo = p.pauseInfo;
   if (['both', 'title', 'artist'].includes(p.compactInfo)) o.compactInfo = p.compactInfo;
@@ -552,7 +559,8 @@ const REMOTE_SCHEMA = [
     SG('dockScreens', 'Pantallas', [['Solo la principal', 'main'], ['Todas', 'all']]),
     SG('dockOther', 'En las otras pantallas', [['Solo apps de esa pantalla', 'local'], ['Todas las del dock', 'all']])] },
   { id: 'apps', t: 'Apps (volumen)', items: [SW('appsOnlyActive', 'Solo apps con sonido'), SW('appsIcons', 'Mostrar iconos')] },
-  { id: 'pcalerts', t: 'Avisos del PC al móvil', items: [SW('pcAlertBat', 'Batería del PC baja'), SW('pcAlertTemp', 'Temperatura alta'), SW('pcAlertDl', 'Descarga terminada')] },
+  { id: 'pcalerts', t: 'Avisos del PC al móvil', items: [SW('pcAlertBat', 'Batería del PC baja'), SW('pcAlertTemp', 'Temperatura alta'), SW('pcAlertDl', 'Descarga terminada'), SW('pcAlertPower', 'PC suspendido o apagado')] },
+  { id: 'clip', t: 'Portapapeles compartido', items: [SW('clipSync', 'Enviar al móvil lo que copio en el PC'), SW('clipSkipPwd', 'No enviar lo que parezca una contraseña')] },
   { id: 'phone', t: 'Avisos del móvil', items: [{ k: 'phoneBlockWords', t: 'list', l: 'Palabras que bloquean un aviso', max: 30, len: 40 }] },
   { id: 'sys', t: 'Idioma y actualizaciones', items: [
     SG('lang', 'Idioma', [['Español', 'es'], ['English', 'en']]),
@@ -605,6 +613,44 @@ function tempAlertCheck(m) {
   hotCount = t >= 90 ? hotCount + 1 : 0;
   if (hotCount >= 3) pcAlert('temp', 'Temperatura alta en el PC', `El PC está a ${Math.round(t)} °C`, 15 * 60e3);
 }
+// ---- Portapapeles compartido (PC → móvil) ----
+// Lo copiado en el PC se manda al móvil solo si: está activado, el móvil está conectado, es texto corto, no viene de un gestor de
+// contraseñas (por el programa que tenía el foco o por parecer una contraseña) y no es algo que acaba de llegar del móvil.
+let clipTimer = null, lastClip = '', lastClipSent = 0;
+function looksLikePassword(t) {
+  if (t.length < 8 || t.length > 64 || /\s/.test(t) || /^https?:\/\//i.test(t)) return false;
+  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(t)).length;
+  return kinds >= 3;
+}
+function foregroundProgram() {
+  return new Promise(res => {
+    let out = '', done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    try {
+      const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'ps', 'fg.ps1')], { windowsHide: true });
+      p.stdout.on('data', d => { out += d; }); p.on('close', () => fin(out.trim())); p.on('error', () => fin(''));
+      setTimeout(() => { try { p.kill(); } catch {} fin(out.trim()); }, 3000);
+    } catch { fin(''); }
+  });
+}
+async function clipTick() {
+  const c = settings();
+  if (!c.clipSync || !link.phoneOnline()) return;
+  let t = ''; try { t = clipboard.readText(); } catch {}
+  if (!t || t === lastClip) return;
+  lastClip = t;
+  if (t.length > 4000 || !t.trim()) return;
+  if (lastShared && lastShared.text === t && Date.now() - lastShared.t < 60e3) return;   // acaba de llegar del móvil
+  if (Date.now() - lastClipSent < 1200) return;
+  if (c.clipSkipPwd && looksLikePassword(t.trim())) return;
+  const fg = await foregroundProgram();
+  if (fg && c.clipExclude.some(x => fg.includes(x.replace(/\s+/g, '')) || fg.includes(x))) return;
+  try { if (link.send({ c: 'clip', text: t })) lastClipSent = Date.now(); } catch {}
+}
+function syncClip() {
+  const on = !!settings().clipSync;
+  if (on && !clipTimer) { try { lastClip = clipboard.readText(); } catch { lastClip = ''; } clipTimer = setInterval(() => { clipTick().catch(() => {}); }, 1000); }
+  else if (!on && clipTimer) { clearInterval(clipTimer); clipTimer = null; }
+}
 let dlWatch = null;
 const dlPending = new Map(), dlDone = new Set();
 function syncDownloads() {
@@ -636,7 +682,7 @@ function dlEvent(dir, name) {
   }, 4000));
 }
 
-function sendConfig() { send('config', settings()); pushDock(); syncHw(); syncDownloads(); }
+function sendConfig() { send('config', settings()); pushDock(); syncHw(); syncDownloads(); syncClip(); }
 
 // API local para avisos: POST http://127.0.0.1:47821/notify  (cabecera X-Boya: 1; X-Islet sigue valiendo)
 function startNotifyServer() {
@@ -1031,6 +1077,7 @@ function registerIpcExtras() {
 
   // Mientras se graba un atajo nuevo, los atajos globales se pausan para que no se disparen.
   ipcOn('shortcuts-pause', (_e, on) => { if (on) globalShortcut.unregisterAll(); else registerShortcuts(); });
+  if (win) win.on('session-end', () => { if (settings().pcAlertPower) pcAlert('power', 'El PC se está apagando', 'Cierre de sesión o apagado', 60e3); });
   ipcOn('sys-on', (_e, on) => {
     clearInterval(sysTimer); sysTimer = 0; prevCpu = null;
     if (on) { sendSys(); sysTimer = setInterval(sendSys, 2000); }
@@ -1192,6 +1239,9 @@ app.whenReady().then(() => {
     return withIcons(list);
   });
   // ---- dock: usa los mismos favoritos que el Lanzador y añade las ventanas abiertas ----
+  if (powerMonitor) {
+    powerMonitor.on('suspend', () => { if (settings().pcAlertPower) pcAlert('power', 'El PC se ha suspendido', 'Boya no podrá avisarte hasta que vuelva', 60e3); });
+  }
   const { HwWatcher } = require('./hwwatch');
   hw = new HwWatcher();
   hw.on('hw', m => { send('hw', m); tempAlertCheck(m); });

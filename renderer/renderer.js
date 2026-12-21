@@ -1364,6 +1364,17 @@
       setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
       setList.append(row('Avisar al móvil: temperatura alta', sw(ST.pcAlertTemp !== false, v => save({ pcAlertTemp: v }))));
       setList.append(row('Avisar al móvil: descarga terminada', sw(ST.pcAlertDl === true, v => save({ pcAlertDl: v }))));
+      setList.append(row('Avisar al móvil: PC suspendido o apagado', sw(ST.pcAlertPower === true, v => save({ pcAlertPower: v }))));
+      setList.append(row('Portapapeles: enviar al móvil lo que copio', sw(ST.clipSync === true, v => save({ clipSync: v }))));
+      setList.append(row('Portapapeles: no enviar lo que parezca contraseña', sw(ST.clipSkipPwd !== false, v => save({ clipSkipPwd: v }))));
+      if (ST.clipSync) {
+        const ce = ST.clipExclude || [];
+        setList.append(el('div', 'set-note', 'No se envía lo copiado desde estos programas (nombre del proceso). Quita los que no uses o añade los tuyos.'));
+        for (const a of ce) setList.append(row(a, pill('Quitar', () => save({ clipExclude: ce.filter(x => x !== a) }))));
+        const add = el('input', 'l-search'); add.placeholder = 'Añadir programa (ej. keepass)…'; add.maxLength = 40;
+        add.addEventListener('keydown', e => { if (e.key === 'Enter' && add.value.trim()) save({ clipExclude: [...ce, add.value.trim().toLowerCase()] }); });
+        setList.append(add);
+      }
       setList.append(el('div', 'set-note', 'Música, volumen, brillo, abrir la isla, cambiar de pestaña y abrir las apps que tengas fijadas en Boya. Nada de apagar, borrar ni abrir otras rutas.'));
       setList.append(el('div', 'set-note', 'Desde Boya Móvil (pantalla «Control remoto»). No puede tocar atajos, repositorios de actualización, rutas de apps ni la clave del enlace.'));
       const lAct = el('div', 'set-actions');

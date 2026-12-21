@@ -120,9 +120,10 @@ class LinkServer extends EventEmitter {
     if (cmd.c === 'reply' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) {
       const text = cleanMulti(cmd.text, 500); return text ? { c: 'reply', nid: cmd.nid, text } : null;
     }
-    if (cmd.c === 'alert' && ['bat', 'temp', 'dl'].includes(cmd.kind)) {
+    if (cmd.c === 'alert' && ['bat', 'temp', 'dl', 'power'].includes(cmd.kind)) {
       const title = clean(cmd.title, 60), text = clean(cmd.text, 200); return title ? { c: 'alert', kind: cmd.kind, title, text } : null;
     }
+    if (cmd.c === 'clip') { const text = cleanMulti(cmd.text, 4000); return text ? { c: 'clip', text } : null; }
     if (cmd.c === 'text') { const text = cleanMulti(cmd.text, 4000); return text ? { c: 'text', text } : null; }
     return null;
   }
