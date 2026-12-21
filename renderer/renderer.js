@@ -969,6 +969,7 @@
     if (!b) return;
     let warned = 0, lastSent = -1;
     const check = () => {
+      api.pcBat({ pct: Math.round(b.level * 100), chg: !!b.charging });
       if (b.charging) { warned = 0; lastSent = -1; return; }
       const pct = Math.round(b.level * 100);
       if (pct <= 20 && pct !== lastSent) { lastSent = pct; api.pcAlert({ kind: 'bat', pct }); }

@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.25.0 — datos para los widgets del móvil
+- Boya cuenta al móvil la **batería del PC** y, solo cuando un widget lo pide, el **uso de procesador, memoria y gráfica y la temperatura** (se mide durante 10 minutos desde la última petición y luego se para). Necesita Boya Móvil 1.8 y «Dejar que el móvil controle el PC» activado.
+
 ## 0.24.0 — portapapeles compartido y aviso de suspensión
 - **Portapapeles compartido** (Ajustes → Boya Móvil; necesita Boya Móvil 1.7): lo que copias en el PC llega al portapapeles del móvil. Está **desactivado por defecto**. Solo se envía texto de hasta 4000 caracteres y nunca si lo copias desde un gestor de contraseñas (lista editable: KeePass, Bitwarden, 1Password…) ni si parece una contraseña. Del móvil al PC sigue siendo manual (compartir → Boya).
 - **Aviso al móvil de PC suspendido o apagado** (desactivado por defecto; es «lo mejor posible»: si el PC corta la red antes, el aviso puede no llegar).

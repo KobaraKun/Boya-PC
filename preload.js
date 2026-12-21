@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('boya', {
   bgClear: () => ipcRenderer.invoke('bg-clear'),
   bgGet: () => ipcRenderer.invoke('bg-get'),
   pcAlert: m => ipcRenderer.send('pc-alert', m),
+  pcBat: m => ipcRenderer.send('pc-bat', m),
   setIgnoreMouse: ignore => ipcRenderer.send('ignore-mouse', ignore),
   cmd: (name, arg) => ipcRenderer.send('cmd', name, arg),
   openSettings: uri => ipcRenderer.send('open-settings', uri),

@@ -116,6 +116,23 @@ const docks = new Map();            // id de pantalla -> { id, win }
 let pushDock = () => {};            // se define al arrancar (necesita los iconos)
 let dockWatch = null;               // lector de ventanas abiertas
 let hw = null, hwPanel = false;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
+let lastPcBat = null;               // batería del PC (la lee la ventana); sirve para el widget del móvil
+// Datos de equipo para el widget del móvil: solo se miden mientras algún widget los pide (10 min desde la última petición)
+let sysWant = 0, sysTimer2 = null, sysPct = { cpu: null }, prevCpu2 = null;
+function sampleSys2() {
+  const now = cpuNow();
+  if (prevCpu2) { const dt = now.total - prevCpu2.total, di = now.idle - prevCpu2.idle; sysPct.cpu = dt > 0 ? Math.max(0, Math.min(100, Math.round((1 - di / dt) * 100))) : 0; }
+  prevCpu2 = now;
+}
+function wantSys() {
+  sysWant = Date.now() + 10 * 60e3;
+  if (!sysTimer2) {
+    sampleSys2();
+    sysTimer2 = setInterval(() => { if (Date.now() > sysWant) { clearInterval(sysTimer2); sysTimer2 = null; prevCpu2 = null; sysPct.cpu = null; syncHw(); return; } sampleSys2(); }, 5000);
+  }
+  syncHw();
+}
+let lastHwData = null, lastHwAt = 0;
 let hotCount = 0, lastAlert = {};   // avisos del PC al móvil: muestras seguidas calientes y último aviso de cada tipo
 const DOCK_H = 330;                 // alto de la ventana del dock (deja sitio a las vistas previas)
 const DOCK_URL = pathToFileURL(path.join(__dirname, 'renderer', 'dock.html')).href;
@@ -595,6 +612,7 @@ function syncHw() {
   if (!hw) return;
   const c = settings();
   if (hwPanel) hw.start(2);
+  else if (Date.now() < sysWant) hw.start(6);
   else if (c.pcAlertTemp && linkKey()) hw.start(6);
   else hw.stop();
 }
@@ -1084,6 +1102,11 @@ function registerIpcExtras() {
     hwPanel = !!on; syncHw();
   });
   // el panel avisa de la batería baja del PC (el sistema de batería solo lo ve la ventana)
+  ipcOn('pc-bat', (e, m) => {
+    if (!trusted(e) || !m || typeof m !== 'object') return;
+    const pct = Number(m.pct);
+    if (Number.isFinite(pct) && pct >= 0 && pct <= 100) lastPcBat = { pct: Math.round(pct), chg: m.chg === true };
+  });
   ipcOn('pc-alert', (e, m) => {
     if (!trusted(e) || !m || typeof m !== 'object') return;
     const pct = Number(m.pct);
@@ -1136,7 +1159,7 @@ app.whenReady().then(() => {
     const c = settings(), m = lastMedia && lastMedia.has ? lastMedia : null;
     const clean = t => String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120);
     return {
-      state: { has: !!m, playing: !!m && m.status === 'Playing', title: m ? clean(m.title) : '', artist: m ? clean(m.artist) : '', vol: lastAudio.vol, mute: lastAudio.mute, bright: lastBright.supported ? Math.round(lastBright.value) : -1 },
+      state: { has: !!m, playing: !!m && m.status === 'Playing', title: m ? clean(m.title) : '', artist: m ? clean(m.artist) : '', vol: lastAudio.vol, mute: lastAudio.mute, bright: lastBright.supported ? Math.round(lastBright.value) : -1, bat: lastPcBat ? lastPcBat.pct : -1, chg: !!(lastPcBat && lastPcBat.chg) },
       tabs: c.tabOrder.filter(t => TAB_NAMES[t] && !c.hiddenTabs.includes(t) && !(t === 'bright' && !lastBright.supported)).map(t => [TAB_NAMES[t], t]),
       apps: favs().slice(0, 40).map(f => [clean(f.name).slice(0, 60), appId(f)])
     };
@@ -1156,7 +1179,18 @@ app.whenReady().then(() => {
         if (f && f.path) shell.openPath(f.path).then(err => { if (err) console.error('No se pudo abrir:', err); });
       }
     }
-    return actState();
+    const st = actState();
+    if (msg.sys === true) {
+      wantSys();
+      const total = os.totalmem(), free = os.freemem(), fresh = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;
+      const g = fresh && fresh.gpu;
+      st.sys = {
+        cpu: sysPct.cpu === null ? -1 : sysPct.cpu, ram: Math.round((1 - free / total) * 100),
+        gpu: g && Number.isFinite(g.util) ? Math.round(g.util) : (fresh && Number.isFinite(fresh.gpuUtil) ? Math.round(fresh.gpuUtil) : -1),
+        temp: fresh ? Math.round(Math.max((g && g.temp) || 0, fresh.temp || 0)) || -1 : -1
+      };
+    }
+    return st;
   };
   bridge.start();
   { // tema privado aleatorio la primera vez
@@ -1244,7 +1278,7 @@ app.whenReady().then(() => {
   }
   const { HwWatcher } = require('./hwwatch');
   hw = new HwWatcher();
-  hw.on('hw', m => { send('hw', m); tempAlertCheck(m); });
+  hw.on('hw', m => { lastHwData = m; lastHwAt = Date.now(); send('hw', m); tempAlertCheck(m); });
   const { WinWatcher } = require('./winwatch');
   dockWatch = new WinWatcher();
   let curWins = [];                 // ventanas abiertas (con la pantalla en la que está cada una)
