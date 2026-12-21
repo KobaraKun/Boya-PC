@@ -91,9 +91,19 @@
     // mientras se editan los destellos en Ajustes, se ve el de la pestaña elegida (vista previa)
     const id = island.dataset.panel === 'settings' && S.glowSel && S.cfg.look === 'movil' ? S.glowSel : island.dataset.panel;
     const g = glowOf(id), c = g.c || 'auto', xy = GLOW_XY[g.p] || GLOW_XY.tr;
-    const st = island.style, inten = g.i === undefined ? 34 : g.i, size = g.s === undefined ? 85 : g.s, spread = g.f === undefined ? 50 : g.f;
+    const st = island.style; let inten = g.i === undefined ? 34 : g.i; const size = g.s === undefined ? 85 : g.s, spread = g.f === undefined ? 50 : g.f;
+    // Reacción en vivo: el destello cambia con lo que pasa en esa pestaña
+    let col = null;
+    if (g.r === 'live') {
+      const L = S.live || {};
+      if (id === 'sound') inten = Math.round(inten * (0.2 + 0.8 * (L.sound == null ? 0.5 : L.sound)));
+      else if (id === 'bright') inten = Math.round(inten * (0.2 + 0.8 * (L.bright == null ? 0.5 : L.bright)));
+      else if (id === 'system' && L.heat != null) col = `hsl(${Math.round(130 - 130 * L.heat)} 85% 55%)`;
+      else if (id === 'phone') col = L.phone == null ? 'transparent' : `hsl(${Math.round(125 * L.phone)} 80% 52%)`;
+      else if (id === 'conn') col = L.online === false ? '#ef4444' : null;
+    }
     st.setProperty('--gx', xy[0] + '%'); st.setProperty('--gy', xy[1] + '%');
-    st.setProperty('--gc', c === 'off' ? 'transparent' : c === 'auto' ? 'var(--accent)' : c === 'custom' ? `hsl(${g.h === undefined ? 270 : g.h} 85% 60%)` : ACCENTS[c] || 'var(--accent)');
+    st.setProperty('--gc', col ? col : c === 'off' ? 'transparent' : c === 'auto' ? 'var(--accent)' : c === 'custom' ? `hsl(${g.h === undefined ? 270 : g.h} 85% 60%)` : ACCENTS[c] || 'var(--accent)');
     st.setProperty('--gi', inten + '%'); st.setProperty('--gs', size + '%');
     st.setProperty('--gcore', Math.round((100 - spread) * 0.5) + '%');   // 0 % = difuso; 50 % = concentrado
   }
@@ -333,6 +343,7 @@
   }
   function paintVolume() {
     const pct = Math.round(S.vol * 100);
+    (S.live = S.live || {}).sound = S.mute ? 0 : S.vol; if (island.dataset.panel === 'sound') applyGlow();
     $('#sFill').style.width = (S.mute ? 0 : pct) + '%';
     $('#sKnob').style.left = (S.mute ? 0 : pct) + '%';
     $('#aPct').textContent = S.mute ? 'Mute' : pct + '%';
@@ -409,6 +420,7 @@
 
   /* ---------- brillo ---------- */
   function paintBright() {
+    (S.live = S.live || {}).bright = S.bright / 100; if (island.dataset.panel === 'bright') applyGlow();
     $('#bFill').style.width = S.bright + '%';
     $('#bKnob').style.left = S.bright + '%';
     $('#bPct').textContent = S.bright + '%';
@@ -767,6 +779,7 @@
   }
   function paintLink(L) {
     S.link = L || S.link || {};
+    (S.live = S.live || {}).phone = S.link.paired && S.link.phone && S.link.phone.online && Number.isFinite(S.link.phone.bat) ? S.link.phone.bat / 100 : null; if (island.dataset.panel === 'phone') applyGlow();
     $('#pLDot').classList.toggle('on', !!(S.link.paired && S.link.listening));
     $('#pLState').textContent = linkText(S.link);
     $('#pLBtn').textContent = S.link.paired ? 'Ver QR…' : 'Vincular…';
@@ -910,6 +923,7 @@
   }
   function paintNet() { $('#sNet').textContent = navigator.onLine ? 'Conectado' : 'Sin conexión'; }
   api.onSys(m => {
+    (S.live = S.live || {}).heat = Math.max(0, Math.min(1, (Math.max(m.cpu || 0, S.live.tempC || 0) - 40) / 50)); if (island.dataset.panel === 'system') applyGlow();
     $('#sCpu').textContent = m.cpu == null ? '–' : m.cpu + ' %';
     meter('sCpuBar', m.cpu || 0);
     $('#sCpuTxt').textContent = '';
@@ -920,6 +934,7 @@
     paintNet(); paintBattery();
   });
   api.onHw(m => {
+    (S.live = S.live || {}).tempC = Math.max((m && m.gpu && m.gpu.temp) || 0, (m && m.temp) || 0);
     const g = m && m.gpu, gc = $('#sGpuCard'), tc = $('#sTempCard');
     const util = g && Number.isFinite(g.util) ? g.util : (m && Number.isFinite(m.gpuUtil) ? m.gpuUtil : null);
     gc.hidden = util == null;
@@ -943,6 +958,8 @@
       $('#sTempTxt').textContent = bits.join(' · ');
     }
   });
+  const liveNet = () => { (S.live = S.live || {}).online = navigator.onLine; if (island.dataset.panel === 'conn') applyGlow(); };
+  window.addEventListener('online', liveNet); window.addEventListener('offline', liveNet);
   window.addEventListener('online', paintNet);
   window.addEventListener('offline', paintNet);
 
@@ -1187,6 +1204,8 @@
       }
       box.append(sw2, grid);
       setList.append(row('Color y posición', box));
+      const LIVE = { sound: 'Según el volumen', bright: 'Según el brillo', system: 'Según la temperatura y carga', phone: 'Según la batería del móvil', conn: 'Roja si no hay Internet' };
+      if (LIVE[id]) setList.append(row('Reacción', seg([['Fija', 'fixed'], [LIVE[id], 'live']], cur.r || 'fixed', v => save({ glow: put({ r: v }) }))));
       const slider = (label, key, min, max, def, fmt) => {
         const r = el('input', 'rng'); r.type = 'range'; r.min = min; r.max = max; r.step = 1; r.value = cur[key] === undefined ? def : cur[key];
         r.setAttribute('aria-label', label);

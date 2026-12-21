@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.23.0 — destellos que reaccionan y estilo Móvil completo
+- **Destellos → Reacción**: en Equipo (color según temperatura y carga), Sonido y Brillo (intensidad según el nivel), Móvil (color según su batería) y Conexiones (roja sin Internet).
+- **Estilo Móvil** en el resto de la isla: barra de música con degradado, lanzador en tarjetas, avisos del móvil, deslizadores, interruptores en píldora, aviso emergente y dock.
+
 ## 0.22.0 — tema propio, fondos e isla compacta a medida
 - **Tema → Propio**: eliges el color de fondo y el del texto; lo demás se deriva de ellos (el dock también).
 - **Fondo de la isla**: Normal, Dos colores (acento + otro), Liso o una **imagen tuya** difuminada y oscurecida a tu gusto. La imagen se guarda reducida en tu PC y no sale de él.

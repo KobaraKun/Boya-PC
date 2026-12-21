@@ -79,3 +79,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .p-img img { width: 100%; height: 100%; object-fit: contain; }
 html[data-anim="fast"] #dock { transition-duration: .2s !important; }
 html[data-anim="off"] *, html[data-anim="off"] #dock, html[data-anim="off"] #prev { transition: none !important; animation: none !important; }
+
+/* estilo «Móvil» */
+html[data-look="movil"] #dock { border-radius: 26px; background: color-mix(in srgb, var(--bg) 92%, transparent); box-shadow: 0 0 0 1px rgba(var(--ink), .1), 0 10px 30px rgba(0, 0, 0, .4); }
+html[data-look="movil"] .d-item { border-radius: 16px; }
+html[data-look="movil"] .d-dots i { background: var(--accent); }

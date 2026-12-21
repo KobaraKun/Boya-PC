@@ -141,7 +141,7 @@ function placeDock(r) {
 }
 function dockCfg() {
   const s = settings();
-  return { theme: s.theme, customBg: s.customBg, customText: s.customText, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, dockPreview: s.dockPreview, accentRgb: s.accent === 'auto' ? coverAccent : '', lang: s.lang };
+  return { look: s.look, theme: s.theme, customBg: s.customBg, customText: s.customText, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, dockPreview: s.dockPreview, accentRgb: s.accent === 'auto' ? coverAccent : '', lang: s.lang };
 }
 let coverAccent = '';               // color de la portada (acento «Auto»), para que el dock lo siga
 let dockTimer = null, dockTick = 0;
@@ -234,6 +234,7 @@ function cleanGlow(g) {
     if (GLOW_COLORS.includes(v.c)) e.c = v.c;
     if (GLOW_POS.includes(v.p)) e.p = v.p;
     const n = (x, a, b) => Number.isFinite(x) ? Math.round(Math.min(b, Math.max(a, x))) : undefined;
+    if (v.r === 'live' || v.r === 'fixed') e.r = v.r;
     for (const [k, a, b] of [['h', 0, 359], ['i', 0, 100], ['s', 20, 150], ['f', 0, 100]]) { const q = n(v[k], a, b); if (q !== undefined) e[k] = q; }
     if (Object.keys(e).length) o[id] = e;
   }

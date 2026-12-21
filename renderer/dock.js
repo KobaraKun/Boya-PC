@@ -29,6 +29,7 @@
         st.setProperty('--mix', S.cfg.customBg); st.setProperty('--mix-inv', S.cfg.customText); st.setProperty('--edge', `rgba(${tx.join(', ')}, .14)`);
       } else names.forEach(n => root.style.removeProperty(n));
     }
+    root.dataset.look = S.cfg.look === 'movil' ? 'movil' : 'classic';
     root.dataset.shape = S.cfg.shape === 'square' ? 'square' : 'round';
     root.dataset.size = SIZES[S.cfg.dockSize] ? S.cfg.dockSize : 'normal';
     root.dataset.anim = ['fast', 'off'].includes(S.cfg.anim) ? S.cfg.anim : 'normal';
