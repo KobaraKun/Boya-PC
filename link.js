@@ -77,7 +77,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null;
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null;
     this.lastSeen = 0; this.count = 0; this.ids = new Set(); this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -123,6 +123,9 @@ class LinkServer extends EventEmitter {
     if (cmd.c === 'alert' && ['bat', 'temp', 'dl', 'power'].includes(cmd.kind)) {
       const title = clean(cmd.title, 60), text = clean(cmd.text, 200); return title ? { c: 'alert', kind: cmd.kind, title, text } : null;
     }
+    if (cmd.c === 'file' && /^[a-f0-9]{24}$/.test(String(cmd.fid)) && Number.isSafeInteger(cmd.size) && cmd.size > 0 && cmd.size <= 5 * 1024 * 1024 * 1024) {
+      const name = clean(cmd.name, 100); return name ? { c: 'file', fid: cmd.fid, name, size: cmd.size } : null;
+    }
     if (cmd.c === 'clip') { const text = cleanMulti(cmd.text, 4000); return text ? { c: 'clip', text } : null; }
     if (cmd.c === 'text') { const text = cleanMulti(cmd.text, 4000); return text ? { c: 'text', text } : null; }
     return null;
@@ -153,7 +156,7 @@ class LinkServer extends EventEmitter {
 
   _start() {
     const srv = http.createServer((req, res) => this._handle(req, res));
-    srv.headersTimeout = 5000; srv.requestTimeout = 10000; srv.keepAliveTimeout = 2000; srv.maxHeadersCount = 30;
+    srv.headersTimeout = 5000; srv.requestTimeout = 10000; srv.timeout = 0; srv.keepAliveTimeout = 2000; srv.maxHeadersCount = 30;
     srv.on('error', e => { this.error = e.code === 'EADDRINUSE' ? 'port' : 'listen'; this.server = null; this.emit('status', this.status()); });
     srv.on('listening', () => { this.error = ''; this.emit('status', this.status()); });
     this.server = srv;
@@ -223,6 +226,17 @@ class LinkServer extends EventEmitter {
         if (!out || typeof out !== 'object') return this._reply(res, 400);
         if (changed || !wasOnline) this.emit('status', this.status());
         return this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
+      } else if (msg.type === 'fget' || msg.type === 'fdone') {
+        // Descarga de un archivo que el PC ha ofrecido: trozos cifrados, reanudable por posición. No cuenta para el límite de ritmo.
+        const h = this.hits.get(ip); if (h && h.length) h.pop();
+        const fh = this.fileHandler;
+        if (!fh) return this._reply(res, 400);
+        Promise.resolve().then(() => fh(msg)).then(out => {
+          if (!out || typeof out !== 'object') return this._reply(res, 400);
+          if (changed || !wasOnline) this.emit('status', this.status());
+          this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
+        }).catch(() => this._reply(res, 400));
+        return;
       } else if (msg.type !== 'ping') return this._reply(res, 400);
       this.emit('status', this.status());
       this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now }, AAD_RES));

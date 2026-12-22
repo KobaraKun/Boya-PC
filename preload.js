@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('boya', {
   coverAccent: hex => ipcRenderer.send('cover-accent', hex),
   linkFirewallGet: () => ipcRenderer.invoke('link-firewall-get'),
   linkFirewallAdd: () => ipcRenderer.invoke('link-firewall-add'),
+  phoneFile: () => ipcRenderer.invoke('phone-file'),
+  phoneFileCancel: () => ipcRenderer.invoke('phone-file-cancel'),
   phoneCmd: c => ipcRenderer.invoke('phone-cmd', c),
   sharedOpen: () => ipcRenderer.invoke('shared-open'),
   sharedCopy: () => ipcRenderer.invoke('shared-copy'),

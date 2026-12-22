@@ -13,6 +13,7 @@ const { checkUpdate, isValidRepo, normRepo, fetchBuf, installUpdate, prepareInst
 const DEFAULT_UPDATE_REPO = 'KobaraKun/Boya-PC';
 const { LinkServer, newKey, parseKey, pairPayload, lanHosts, DEFAULT_PORT: LINK_PORT } = require('./link');
 const crypto = require('crypto');
+const { FileOffers } = require('./files');
 
 let lastMedia = null; // última lectura de música (para el diagnóstico)
 const W = 760;
@@ -811,12 +812,23 @@ const linkKey = () => { const k = (readCfg().link || {}).key; return parseKey(k)
 // Últimos avisos del móvil (para descartarlos o responderlos desde la isla) y último texto compartido desde el móvil.
 const recentPhone = [];
 let lastShared = null;
+// Envío de archivos al móvil: un solo envío visible a la vez (aunque haya hasta 3 ofertas vivas).
+const fileOffers = new FileOffers();
+let fileSend = null, filePushT = 0, fileSendTimer = 0;
+function fileState(state, extra) {
+  if (!fileSend) return;
+  Object.assign(fileSend, extra || {}, { state });
+  clearTimeout(fileSendTimer);
+  if (state === 'done' || state === 'fail') fileSendTimer = setTimeout(() => { fileSend = null; pushLink(); }, 12000);
+  pushLink();
+}
 function linkInfo() {
   const st = link.status();
   return {
     paired: !!linkKey(), listening: st.listening, port: st.port, error: st.error, lastSeen: st.lastSeen, count: st.count, hosts: lanHosts(),
     phone: st.phone,
     recent: recentPhone.map(r => ({ nid: r.nid, app: r.app, title: r.title, text: r.text, reply: r.reply, replied: !!r.replied, icon: r.icon, img: r.img, t: r.t })),
+    file: fileSend ? { name: fileSend.name, size: fileSend.size, got: fileSend.got, state: fileSend.state } : null,
     shared: lastShared ? { text: lastShared.text, t: lastShared.t, url: !!sharedUrl() } : null
   };
 }
@@ -1007,6 +1019,19 @@ function registerIpcExtras() {
     pushLink();
     return { ok: true };
   });
+  ipcHandle('phone-file', async () => {
+    if (!link.phoneOnline()) return { ok: false, error: 'offline' };
+    if (fileSend && (fileSend.state === 'wait' || fileSend.state === 'going')) return { ok: false, error: 'busy' };
+    const r = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, { title: 'Enviar un archivo al móvil', properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancel' };
+    const o = fileOffers.offer(r.filePaths[0]);
+    if (o.error) return { ok: false, error: o.error };
+    if (!link.send({ c: 'file', fid: o.fid, name: o.name, size: o.size })) { fileOffers.cancel(o.fid); return { ok: false, error: 'offline' }; }
+    fileSend = { fid: o.fid, name: o.name, size: o.size, got: 0, state: 'wait' };
+    pushLink();
+    return { ok: true, name: o.name, size: o.size };
+  });
+  ipcHandle('phone-file-cancel', () => { if (fileSend) { fileOffers.cancel(fileSend.fid); fileState('fail'); } return true; });
   ipcHandle('shared-open', () => { const u = sharedUrl(); if (!u) return false; shell.openExternal(u); return true; });
   ipcHandle('shared-copy', () => { if (!lastShared) return false; clipboard.writeText(lastShared.text); return true; });
   ipcHandle('update-check', () => runUpdateCheck(true));
@@ -1163,6 +1188,24 @@ app.whenReady().then(() => {
       tabs: c.tabOrder.filter(t => TAB_NAMES[t] && !c.hiddenTabs.includes(t) && !(t === 'bright' && !lastBright.supported)).map(t => [TAB_NAMES[t], t]),
       apps: favs().slice(0, 40).map(f => [clean(f.name).slice(0, 60), appId(f)])
     };
+  };
+  link.fileHandler = async msg => {
+    if (msg.type === 'fget') {
+      const r = await fileOffers.read({ fid: msg.fid, off: msg.off, len: msg.len });
+      if (!r) { if (fileSend && fileSend.fid === msg.fid && fileSend.state !== 'done') fileState('fail'); return null; }
+      if (fileSend && fileSend.fid === msg.fid) {
+        fileSend.got = Math.max(fileSend.got, r.off + r.n); fileSend.state = 'going';
+        const now = Date.now(); if (now - filePushT > 1000) { filePushT = now; pushLink(); }
+      }
+      return r;
+    }
+    const d = fileOffers.done({ fid: msg.fid, ok: msg.ok });
+    if (!d) return null;
+    if (fileSend && fileSend.fid === msg.fid) {
+      fileState(d.complete ? 'done' : 'fail', d.complete ? { got: d.size } : {});
+      if (d.complete) send('toast', { title: 'Archivo enviado', text: d.name, icon: '✔', ms: 4000 });
+    }
+    return { done: true };
   };
   link.actHandler = msg => {
     if (settings().remoteAct === false) return { disabled: true };

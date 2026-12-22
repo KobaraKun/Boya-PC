@@ -815,6 +815,7 @@
     pbRing.textContent = ph.ring ? 'Parar sonido' : 'Hacer sonar'; i18n(pbRing);
     pbRing.disabled = !on;
     pbSend.disabled = !on || !pbText.value.trim();
+    paintFile(L);
     const sh = L.shared;
     $('#pbShared').hidden = !sh;
     if (sh) { $('#pbSharedTxt').textContent = '📥 ' + sh.text.replace(/\s+/g, ' '); $('#pbSharedTxt').title = sh.text; $('#pbOpen').hidden = !sh.url; }
@@ -861,6 +862,25 @@
   };
   pbSend.addEventListener('click', pbDoSend);
   pbText.addEventListener('keydown', e => { if (e.key === 'Enter') pbDoSend(); });
+  const pbFile = $('#pbFile'), pbFileBar = $('#pbFileBar'), pbFileTxt = $('#pbFileTxt'), pbFileFill = $('#pbFileFill');
+  const fmtSize = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(n >= 1.04e8 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  function paintFile(L) {
+    const f = L && L.file, on = !!(L && L.paired && L.phone && L.phone.online), busy = !!f && (f.state === 'wait' || f.state === 'going');
+    pbFile.disabled = !on || busy;
+    pbFileBar.hidden = !f;
+    if (!f) return;
+    const pct = f.state === 'done' ? 100 : f.size ? Math.min(100, Math.floor(f.got * 100 / f.size)) : 0;
+    pbFileTxt.textContent = f.state === 'wait' ? 'Esperando a que aceptes en el móvil: ' + f.name + ' (' + fmtSize(f.size) + ')'
+      : f.state === 'going' ? f.name + ' · ' + pct + ' %'
+      : f.state === 'done' ? 'Enviado: ' + f.name : 'No se completó: ' + f.name;
+    pbFileFill.style.width = pct + '%';
+    $('#pbFileX').hidden = !busy;
+  }
+  pbFile.addEventListener('click', async () => {
+    let r; try { r = await api.phoneFile(); } catch { r = { ok: false, error: 'invalid' }; }
+    if (r && !r.ok && r.error !== 'cancel') pbSay(r.error === 'offline' ? 'El móvil no está conectado ahora.' : r.error === 'big' ? 'Máximo 5 GB.' : r.error === 'busy' ? 'Ya hay un envío en curso.' : r.error === 'empty' ? 'El archivo está vacío.' : 'No se pudo enviar el archivo.');
+  });
+  $('#pbFileX').addEventListener('click', () => api.phoneFileCancel());
   pbRing.addEventListener('click', () => pbCmd({ c: 'ring', on: !((S.link && S.link.phone) || {}).ring }));
   $('#pbCopy').addEventListener('click', async () => { if (await api.sharedCopy()) pbSay('Copiado.'); });
   $('#pbOpen').addEventListener('click', () => { api.sharedOpen(); });

@@ -504,7 +504,11 @@ html[data-anim="off"] #island, html[data-anim="off"] #island * { transition: non
 
 /* Panel Móvil: Boya Móvil conectado */
 #pBoya { display: flex; flex-direction: column; gap: 8px; }
-#pBoya[hidden], #pNtfy[hidden], .pb-shared[hidden] { display: none; }
+#pBoya[hidden], #pNtfy[hidden], .pb-shared[hidden], .pb-file[hidden], #pbFileX[hidden] { display: none; }
+.pb-file { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pb-file .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-fbar { width: 70px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; flex: none; }
+.pb-fbar i { display: block; height: 100%; width: 0; background: var(--accent, #7aa2ff); transition: width .4s; }
 .pb-top { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .pb-top .grow { flex: 1; }
 .pb-bat.low { color: rgb(255, 120, 120); }
