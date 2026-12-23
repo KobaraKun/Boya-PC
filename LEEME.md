@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.28.0 — los cambios de aspecto valen para los dos estilos
+- El estilo «Actual» ahora se llama **Clásico**.
+- Los **destellos** (color, posición, intensidad, reacción) también funcionan en el estilo Clásico; si no eliges ninguno, el Clásico se ve igual que siempre.
+- Arreglado: el fondo **Dos colores** no se veía en el estilo Móvil.
+
 ## 0.27.0 — imagen de fondo más nítida
 - Nuevo ajuste **Desenfoque de la imagen** (Ninguno / Poco / Medio / Mucho) en Ajustes → Fondo, junto a «Oscurecer la imagen». Las imágenes nuevas se guardan hasta 2000 px y mejor calidad: vuelve a elegir la tuya para notarlo.
 

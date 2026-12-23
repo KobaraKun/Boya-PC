@@ -89,8 +89,8 @@
   function glowOf(id) { return ((S.cfg && S.cfg.glow) || {})[id] || {}; }
   function applyGlow() {
     // mientras se editan los destellos en Ajustes, se ve el de la pestaña elegida (vista previa)
-    const id = island.dataset.panel === 'settings' && S.glowSel && S.cfg.look === 'movil' ? S.glowSel : island.dataset.panel;
-    const g = glowOf(id), c = g.c || 'auto', xy = GLOW_XY[g.p] || GLOW_XY.tr;
+    const id = island.dataset.panel === 'settings' && S.glowSel ? S.glowSel : island.dataset.panel;
+    const g = glowOf(id), c = g.c || (S.cfg.look === 'movil' ? 'auto' : 'off'), xy = GLOW_XY[g.p] || GLOW_XY.tr;
     const st = island.style; let inten = g.i === undefined ? 34 : g.i; const size = g.s === undefined ? 85 : g.s, spread = g.f === undefined ? 50 : g.f;
     // Reacción en vivo: el destello cambia con lo que pasa en esa pestaña
     let col = null;
@@ -1183,7 +1183,7 @@
     }
     setList.append(row('Fuente', seg([['Windows', 'system'], ['Redonda', 'round'], ['Técnica', 'tech'], ['Mono', 'mono'], ['Clásica', 'classic']], ST.font || 'system', v => save({ font: v }))));
     setList.append(row('Iconos de las pestañas', seg([['Finos', 'thin'], ['Normales', 'normal'], ['Gruesos', 'bold'], ['Rellenos', 'filled']], ST.iconStyle || 'normal', v => save({ iconStyle: v }))));
-    setList.append(row('Estilo de la isla', seg([['Actual', 'classic'], ['Móvil', 'movil']], ST.look || 'classic', v => save({ look: v }))));
+    setList.append(row('Estilo de la isla', seg([['Clásico', 'classic'], ['Móvil', 'movil']], ST.look || 'classic', v => save({ look: v }))));
     setList.append(row('Estilo de las pestañas', seg([['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']], ST.tabStyle || 'pills', v => save({ tabStyle: v }))));
     setList.append(row('Estilo del panel de música', seg([['Now Bar', 'now'], ['Clásico', 'classic']], ST.musicStyle || 'now', v => save({ musicStyle: v }))));
     setList.append(row('Portada', seg([['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']], ST.coverStyle || 'normal', v => save({ coverStyle: v }))));
@@ -1194,7 +1194,7 @@
     setList.append(row('Al cambiar de pestaña', seg([['Deslizar', 'slide'], ['Fundido', 'fade'], ['Nada', 'none']], ST.animPanel || 'slide', v => save({ animPanel: v }))));
     setList.append(row('Animaciones', seg([['Normales', 'normal'], ['Rápidas', 'fast'], ['Ninguna', 'off']], ST.anim, v => save({ anim: v }))));
 
-    if (ST.look === 'movil') {
+    {
       group('Destellos');
       setList.append(el('div', 'set-note', 'Elige una pestaña y ajusta su destello: lo ves aquí mismo mientras lo cambias.'));
       const GP = ['music', ...Object.keys(TAB_NAMES), 'settings'], gname = id => id === 'music' ? 'Música' : id === 'settings' ? 'Ajustes' : TAB_NAMES[id];
@@ -1209,7 +1209,7 @@
       setList.append(chipsG);
       const put = ch => { const g = { ...(ST.glow || {}) }; g[id] = { ...(g[id] || {}), ...ch }; return g; };
       const GN = { off: 'Sin destello', auto: 'Color de acento', ...ACCENT_NAMES };
-      const cc = cur.c || 'auto', cp = cur.p || 'tr';
+      const cc = cur.c || (ST.look === 'movil' ? 'auto' : 'off'), cp = cur.p || 'tr';
       const box = el('div', 'gl'), sw2 = el('div', 'sws');
       for (const v of ['auto', 'off', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom']) {
         const b = el('button', (v === cc ? 'on ' : '') + (v === 'auto' ? 'auto' : v === 'off' ? 'none' : v === 'custom' ? 'custom' : ''));

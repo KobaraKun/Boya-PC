@@ -544,7 +544,7 @@ const REMOTE_SCHEMA = [
     SG('compactCoverSide', 'Portada en la isla compacta', [['Izquierda', 'left'], ['Derecha', 'right']]),
     SG('font', 'Fuente', [['Windows', 'system'], ['Redonda', 'round'], ['Técnica', 'tech'], ['Mono', 'mono'], ['Clásica', 'classic']]),
     SG('iconStyle', 'Iconos de las pestañas', [['Finos', 'thin'], ['Normales', 'normal'], ['Gruesos', 'bold'], ['Rellenos', 'filled']]),
-    SG('look', 'Estilo de la isla', [['Actual', 'classic'], ['Móvil', 'movil']]),
+    SG('look', 'Estilo de la isla', [['Clásico', 'classic'], ['Móvil', 'movil']]),
     SG('tabStyle', 'Estilo de las pestañas', [['Círculos', 'pills'], ['Clásico', 'classic'], ['Subrayado', 'line']]),
     SG('musicStyle', 'Estilo del panel de música', [['Now Bar', 'now'], ['Clásico', 'classic']]),
     SG('coverStyle', 'Portada', [['Pequeña', 'small'], ['Normal', 'normal'], ['Grande', 'large'], ['Redonda', 'round'], ['Sin portada', 'off']]),
