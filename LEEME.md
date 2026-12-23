@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.26.1 — arreglo del widget «Equipo»
+- El widget del móvil no mostraba procesador, memoria ni gráfica (Boya los mandaba en un sitio que el móvil no leía). Arreglado; no hace falta actualizar el móvil.
+
 ## 0.26.0 — enviar archivos al móvil (hasta 5 GB)
 - En la pestaña **Móvil**, botón **Archivo…**: eliges un archivo (máx. 5 GB) y al móvil le llega un aviso; solo se descarga si pulsa «Descargar». Va por tu Wi-Fi, en trozos cifrados, con barra de progreso y botón Cancelar. Necesita Boya Móvil 1.10. La ruta de tu archivo nunca sale del PC y la oferta caduca a la hora.
 

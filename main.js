@@ -1227,7 +1227,7 @@ app.whenReady().then(() => {
       wantSys();
       const total = os.totalmem(), free = os.freemem(), fresh = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;
       const g = fresh && fresh.gpu;
-      st.sys = {
+      st.state.sys = {
         cpu: sysPct.cpu === null ? -1 : sysPct.cpu, ram: Math.round((1 - free / total) * 100),
         gpu: g && Number.isFinite(g.util) ? Math.round(g.util) : (fresh && Number.isFinite(fresh.gpuUtil) ? Math.round(fresh.gpuUtil) : -1),
         temp: fresh ? Math.round(Math.max((g && g.temp) || 0, fresh.temp || 0)) || -1 : -1
