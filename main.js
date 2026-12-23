@@ -263,7 +263,7 @@ function cleanGlow(g) {
 const ACCENTS_OK = ['auto', 'violet', 'blue', 'green', 'pink', 'orange', 'red', 'custom'];
 const THEMES_OK = ['dark', 'translucent', 'light', 'contrast', 'custom', 'auto-time', 'auto-system'];
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
-const BGS_OK = ['default', 'duo', 'plain', 'image'], BGDIM_OK = [0.35, 0.55, 0.75];
+const BGS_OK = ['default', 'duo', 'plain', 'image'], BGDIM_OK = [0.35, 0.55, 0.75], BGBLUR_OK = [0, 4, 8, 14];
 const COMPACT_ITEMS = ['bat', 'pbat', 'eq', 'clock'];
 const normCompactOrder = o => { const a = Array.isArray(o) ? o.filter((x, i) => COMPACT_ITEMS.includes(x) && o.indexOf(x) === i) : []; return [...a, ...COMPACT_ITEMS.filter(x => !a.includes(x))]; };
 const ANIMS_OK = ['normal', 'fast', 'off'];
@@ -311,6 +311,7 @@ function settings() {
     bgStyle: BGS_OK.includes(c.bgStyle) ? c.bgStyle : 'default',
     bg2: HEX_RE.test(c.bg2) ? c.bg2 : '#2563eb',
     bgDim: BGDIM_OK.includes(c.bgDim) ? c.bgDim : 0.55,
+    bgBlur: BGBLUR_OK.includes(c.bgBlur) ? c.bgBlur : 14,
     bgImage: !!c.bgImage && fs.existsSync(bgImageFile()),
     compactOrder: normCompactOrder(c.compactOrder),
     compactCoverSide: c.compactCoverSide === 'right' ? 'right' : 'left',
@@ -402,6 +403,7 @@ function cleanPatch(p) {
   for (const k of ['customBg', 'customText', 'bg2']) if (HEX_RE.test(p[k])) o[k] = p[k].toLowerCase();
   if (BGS_OK.includes(p.bgStyle)) o.bgStyle = p.bgStyle;
   if (BGDIM_OK.includes(p.bgDim)) o.bgDim = p.bgDim;
+  if (BGBLUR_OK.includes(p.bgBlur)) o.bgBlur = p.bgBlur;
   if (Array.isArray(p.compactOrder)) o.compactOrder = normCompactOrder(p.compactOrder);
   if (p.compactCoverSide === 'left' || p.compactCoverSide === 'right') o.compactCoverSide = p.compactCoverSide;
   if (ACCENTS_OK.includes(p.accent)) o.accent = p.accent;
@@ -1056,8 +1058,8 @@ function registerIpcExtras() {
       if (fs.statSync(r.filePaths[0]).size > 25 * 1024 * 1024) return { error: 'La imagen pesa demasiado.' };
       let img = nativeImage.createFromPath(r.filePaths[0]);
       if (img.isEmpty()) return { error: 'No se pudo leer la imagen.' };
-      const sz = img.getSize(); if (sz.width > 900) img = img.resize({ width: 900, quality: 'good' });
-      fs.writeFileSync(bgImageFile(), img.toJPEG(78));
+      const sz = img.getSize(); if (sz.width > 2000) img = img.resize({ width: 2000, quality: 'best' });
+      fs.writeFileSync(bgImageFile(), img.toJPEG(94));
       writeCfg({ ...readCfg(), bgImage: true, bgStyle: 'image' });
       sendConfig(); return { ok: true };
     } catch { return { error: 'No se pudo guardar la imagen.' }; }

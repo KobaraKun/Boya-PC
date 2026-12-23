@@ -125,6 +125,7 @@
     const root = document.documentElement;
     if (c.bg2) island.style.setProperty('--bg2', c.bg2);
     if (c.bgDim) island.style.setProperty('--bgdim', String(c.bgDim));
+    if (Number.isFinite(c.bgBlur)) { island.style.setProperty('--bgblur', c.bgBlur + 'px'); island.style.setProperty('--bgblur-n', String(c.bgBlur)); }
     const want = (c.bgStyle || island.dataset.bgs) === 'image' && (c.bgImage === undefined ? S.cfg.bgImage : c.bgImage);
     if (want && (!S.bgLoaded || c.bgFresh)) {
       S.bgLoaded = true;
@@ -147,7 +148,7 @@
       paintCustomTheme();
     }
     if (c.theme) { S.themePref = c.theme; paintTheme(); paintCustomTheme(); }
-    if (c.bgStyle || c.bg2 || c.bgDim || c.bgImage !== undefined) paintBackground(c);
+    if (c.bgStyle || c.bg2 || c.bgDim || c.bgBlur !== undefined || c.bgImage !== undefined) paintBackground(c);
     if (c.compactOrder || c.compactCoverSide) paintCompactOrder(c);
     if (c.shape) root.dataset.shape = c.shape;
     if (typeof c.glass === 'number') root.style.setProperty('--glass', String(c.glass));
@@ -1176,6 +1177,7 @@
       bx.append(pill(ST.bgImage ? 'Cambiar imagen…' : 'Elegir imagen…', async () => { const r = await api.bgPick(); if (r && r.error) sayS(r.error); else if (r && r.ok) { S.bgLoaded = false; applyTheme({ bgStyle: 'image', bgImage: true, bgFresh: true }); } }));
       if (ST.bgImage) bx.append(pill('Quitar imagen', async () => { await api.bgClear(); }));
       setList.append(bx);
+      setList.append(row('Desenfoque de la imagen', seg([['Ninguno', 0], ['Poco', 4], ['Medio', 8], ['Mucho', 14]], ST.bgBlur === undefined ? 14 : ST.bgBlur, v => save({ bgBlur: v }))));
       setList.append(row('Oscurecer la imagen', seg([['Poco', 0.35], ['Medio', 0.55], ['Mucho', 0.75]], ST.bgDim || 0.55, v => save({ bgDim: v }))));
       setList.append(el('div', 'set-note', 'La imagen se guarda reducida en tu PC y no sale de él.'));
     }
