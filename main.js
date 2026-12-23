@@ -119,7 +119,7 @@ let dockWatch = null;               // lector de ventanas abiertas
 let hw = null, hwPanel = false;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
 let lastPcBat = null;               // batería del PC (la lee la ventana); sirve para el widget del móvil
 // Datos de equipo para el widget del móvil: solo se miden mientras algún widget los pide (10 min desde la última petición)
-let sysWant = 0, sysTimer2 = null, sysPct = { cpu: null }, prevCpu2 = null;
+let sysLiveT = null, sysLive = 0, sysWant = 0, sysTimer2 = null, sysPct = { cpu: null }, prevCpu2 = null;
 function sampleSys2() {
   const now = cpuNow();
   if (prevCpu2) { const dt = now.total - prevCpu2.total, di = now.idle - prevCpu2.idle; sysPct.cpu = dt > 0 ? Math.max(0, Math.min(100, Math.round((1 - di / dt) * 100))) : 0; }
@@ -615,6 +615,7 @@ function syncHw() {
   if (!hw) return;
   const c = settings();
   if (hwPanel) hw.start(2);
+  else if (Date.now() < sysLive) hw.start(3);
   else if (Date.now() < sysWant) hw.start(6);
   else if (c.pcAlertTemp && linkKey()) hw.start(6);
   else hw.stop();
@@ -1229,10 +1230,16 @@ app.whenReady().then(() => {
       wantSys();
       const total = os.totalmem(), free = os.freemem(), fresh = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;
       const g = fresh && fresh.gpu;
+      if (msg.live === true) { sysLive = Date.now() + 20e3; syncHw(); clearTimeout(sysLiveT); sysLiveT = setTimeout(syncHw, 21e3); }
+      const tot = Math.round(total / 1073741824 * 10) / 10, used = Math.round((total - free) / 1073741824 * 10) / 10;
+      const gp = (fresh && fresh.gpus || []).map(x => ({ n: x.name.slice(0, 40), k: x.kind === 'dedicated' ? 'd' : 'i', u: x.util === null ? -1 : Math.round(x.util), t: x.temp === null ? -1 : Math.round(x.temp), mu: x.memUsed === null ? -1 : Math.round(x.memUsed), mt: x.memTotal === null ? -1 : Math.round(x.memTotal) }));
+      // la gráfica «principal» (la que ya usaban los widgets): la dedicada si la hay; si no, la única
+      const main = gp.find(x => x.k === 'd') || gp[0];
       st.state.sys = {
-        cpu: sysPct.cpu === null ? -1 : sysPct.cpu, ram: Math.round((1 - free / total) * 100),
-        gpu: g && Number.isFinite(g.util) ? Math.round(g.util) : (fresh && Number.isFinite(fresh.gpuUtil) ? Math.round(fresh.gpuUtil) : -1),
-        temp: fresh ? Math.round(Math.max((g && g.temp) || 0, fresh.temp || 0)) || -1 : -1
+        cpu: sysPct.cpu === null ? -1 : sysPct.cpu, ram: Math.round((1 - free / total) * 100), ramUsed: used, ramTotal: tot,
+        gpu: main && main.u >= 0 ? main.u : (g && Number.isFinite(g.util) ? Math.round(g.util) : (fresh && Number.isFinite(fresh.gpuUtil) ? Math.round(fresh.gpuUtil) : -1)),
+        temp: fresh ? Math.round(Math.max((g && g.temp) || 0, fresh.temp || 0)) || -1 : -1,
+        gpus: gp
       };
     }
     return st;

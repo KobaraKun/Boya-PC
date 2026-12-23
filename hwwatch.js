@@ -17,6 +17,10 @@ function sanitize(msg) {
       name: String(g.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 60), temp: num(g.temp, 1, 150), util: num(g.util, 0, 100),
       memUsed: num(g.memUsed, 0, 1e6), memTotal: num(g.memTotal, 0, 1e6), power: num(g.power, 0, 2000), fan: num(g.fan, 0, 100), mhz: num(g.mhz, 0, 10000)
     } : null,
+    gpus: (Array.isArray(msg.gpus) ? msg.gpus : []).slice(0, 3).filter(x => x && typeof x === 'object').map(x => ({
+      name: String(x.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 60), kind: x.kind === 'dedicated' ? 'dedicated' : 'integrated',
+      util: num(x.util, 0, 100), temp: num(x.temp, 1, 150), memUsed: num(x.memUsed, 0, 1e6), memTotal: num(x.memTotal, 0, 1e6)
+    })).filter(x => x.name),
     gpuUtil: num(msg.gpuUtil, 0, 100), temp: num(msg.temp, 1, 150), mhz: num(msg.mhz, 0, 10000)
   };
 }

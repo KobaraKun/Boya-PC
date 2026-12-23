@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.29.0 — varias gráficas y «Equipo en vivo» en el móvil
+- Boya distingue la gráfica **integrada** y la **dedicada** (portátiles con dos) y le manda al móvil el uso, el nombre y, en NVIDIA, la memoria y la temperatura de cada una. Con una sola gráfica no cambia nada. Mientras el móvil mira «Equipo en vivo», se mide cada 3 s; al salir, deja de medir.
+
 ## 0.28.0 — los cambios de aspecto valen para los dos estilos
 - El estilo «Actual» ahora se llama **Clásico**.
 - Los **destellos** (color, posición, intensidad, reacción) también funcionan en el estilo Clásico; si no eliges ninguno, el Clásico se ve igual que siempre.
