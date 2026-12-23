@@ -816,7 +816,7 @@
     pbRing.textContent = ph.ring ? 'Parar sonido' : 'Hacer sonar'; i18n(pbRing);
     pbRing.disabled = !on;
     pbSend.disabled = !on || !pbText.value.trim();
-    paintFile(L);
+    paintFile(L); paintIn(L);
     const sh = L.shared;
     $('#pbShared').hidden = !sh;
     if (sh) { $('#pbSharedTxt').textContent = '📥 ' + sh.text.replace(/\s+/g, ' '); $('#pbSharedTxt').title = sh.text; $('#pbOpen').hidden = !sh.url; }
@@ -877,6 +877,14 @@
     pbFileFill.style.width = pct + '%';
     $('#pbFileX').hidden = !busy;
   }
+  const pbInBar = $('#pbInBar'), pbInTxt = $('#pbInTxt'), pbInFill = $('#pbInFill'), pbInShow = $('#pbInShow');
+  function paintIn(L) {
+    const f = L && L.fileIn; pbInBar.hidden = !f; if (!f) return;
+    const pct = f.state === 'done' ? 100 : f.size ? Math.min(100, Math.floor(f.got * 100 / f.size)) : 0;
+    pbInTxt.textContent = f.state === 'going' ? 'Recibiendo del móvil: ' + f.name + ' · ' + pct + ' %' : f.state === 'done' ? 'Recibido: ' + f.name + ' (' + fmtSize(f.size) + ')' : 'No se completó: ' + f.name;
+    pbInFill.style.width = pct + '%'; pbInShow.hidden = f.state !== 'done';
+  }
+  pbInShow.addEventListener('click', () => api.phoneFileShow());
   pbFile.addEventListener('click', async () => {
     let r; try { r = await api.phoneFile(); } catch { r = { ok: false, error: 'invalid' }; }
     if (r && !r.ok && r.error !== 'cancel') pbSay(r.error === 'offline' ? 'El móvil no está conectado ahora.' : r.error === 'big' ? 'Máximo 5 GB.' : r.error === 'busy' ? 'Ya hay un envío en curso.' : r.error === 'empty' ? 'El archivo está vacío.' : 'No se pudo enviar el archivo.');
@@ -1384,6 +1392,7 @@
       setList.append(row('Estado', stBox));
       setList.append(row('Dejar que el móvil cambie estos ajustes', sw(ST.remoteCfg !== false, v => save({ remoteCfg: v }))));
       setList.append(row('Dejar que el móvil controle el PC', sw(ST.remoteAct !== false, v => save({ remoteAct: v }))));
+      setList.append(row('Aceptar archivos del móvil', sw(ST.acceptFiles !== false, v => save({ acceptFiles: v }))));
       setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
       setList.append(row('Avisar al móvil: temperatura alta', sw(ST.pcAlertTemp !== false, v => save({ pcAlertTemp: v }))));
       setList.append(row('Avisar al móvil: descarga terminada', sw(ST.pcAlertDl === true, v => save({ pcAlertDl: v }))));

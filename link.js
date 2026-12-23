@@ -8,7 +8,7 @@ const EventEmitter = require('events');
 
 const DEFAULT_PORT = 47625;
 const AAD_REQ = Buffer.from('boya-v1'), AAD_RES = Buffer.from('boya-v1-r');
-const MAX_BODY = 32 * 1024, SKEW_MS = 5 * 60 * 1000, MAX_IDS = 500;
+const MAX_BODY = 32 * 1024, MAX_BIG = 2 * 1024 * 1024 + 512 * 1024, SKEW_MS = 5 * 60 * 1000, MAX_IDS = 500;
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 
 const newKey = () => crypto.randomBytes(32).toString('base64url');
@@ -77,7 +77,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null;
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null;
     this.lastSeen = 0; this.count = 0; this.ids = new Set(); this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -173,10 +173,10 @@ class LinkServer extends EventEmitter {
     if (!isPrivateIp(ip)) return this._reply(res, 403);
     if (req.method !== 'POST' || req.url !== '/boya/v1') return this._reply(res, 404);
     if (this._limited(ip, false)) return this._reply(res, 429);
-    const len = Number(req.headers['content-length']);
-    if (!Number.isFinite(len) || len > MAX_BODY) return this._reply(res, 413);
+    const len = Number(req.headers['content-length']), max = req.headers['x-boya-big'] === '1' ? MAX_BIG : MAX_BODY;
+    if (!Number.isFinite(len) || len > max) return this._reply(res, 413);
     const chunks = []; let n = 0, dead = false;
-    req.on('data', d => { n += d.length; if (n > MAX_BODY) { dead = true; req.destroy(); } else chunks.push(d); });
+    req.on('data', d => { n += d.length; if (n > max) { dead = true; req.destroy(); } else chunks.push(d); });
     req.on('error', () => {});
     req.on('end', () => {
       if (dead) return;
@@ -226,6 +226,17 @@ class LinkServer extends EventEmitter {
         if (!out || typeof out !== 'object') return this._reply(res, 400);
         if (changed || !wasOnline) this.emit('status', this.status());
         return this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
+      } else if (typeof msg.type === 'string' && msg.type.startsWith('fput')) {
+        // Archivo que manda el móvil al PC, por trozos. Tampoco cuenta para el límite de ritmo.
+        const h = this.hits.get(ip); if (h && h.length) h.pop();
+        const ih = this.inHandler;
+        if (!ih || !['fput-start', 'fput', 'fput-end', 'fput-abort'].includes(msg.type)) return this._reply(res, 400);
+        Promise.resolve().then(() => ih(msg)).then(out => {
+          if (!out || typeof out !== 'object') return this._reply(res, 400);
+          if (changed || !wasOnline) this.emit('status', this.status());
+          this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
+        }).catch(() => this._reply(res, 400));
+        return;
       } else if (msg.type === 'fget' || msg.type === 'fdone') {
         // Descarga de un archivo que el PC ha ofrecido: trozos cifrados, reanudable por posición. No cuenta para el límite de ritmo.
         const h = this.hits.get(ip); if (h && h.length) h.pop();

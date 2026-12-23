@@ -14,6 +14,7 @@ const DEFAULT_UPDATE_REPO = 'KobaraKun/Boya-PC';
 const { LinkServer, newKey, parseKey, pairPayload, lanHosts, DEFAULT_PORT: LINK_PORT } = require('./link');
 const crypto = require('crypto');
 const { FileOffers } = require('./files');
+const { FileIn } = require('./filesin');
 
 let lastMedia = null; // última lectura de música (para el diagnóstico)
 const W = 760;
@@ -361,6 +362,7 @@ function settings() {
     hideFullscreen: c.hideFullscreen !== false,
     remoteCfg: c.remoteCfg !== false,
     remoteAct: c.remoteAct !== false,
+    acceptFiles: c.acceptFiles !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
     pcAlertDl: c.pcAlertDl === true,
@@ -449,6 +451,7 @@ function cleanPatch(p) {
   if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
   if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
   if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
+  if (typeof p.acceptFiles === 'boolean') o.acceptFiles = p.acceptFiles;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
@@ -818,6 +821,15 @@ let lastShared = null;
 // Envío de archivos al móvil: un solo envío visible a la vez (aunque haya hasta 3 ofertas vivas).
 const fileOffers = new FileOffers();
 let fileSend = null, filePushT = 0, fileSendTimer = 0;
+// Archivos que llegan del móvil
+let fileIn = null, fileInDone = null, fileInPushT = 0, fileInTimer = 0, lastSaved = '';
+const incoming = new FileIn(path.join(app.getPath('downloads'), 'Boya'));
+function fileInState(state, extra) {
+  fileIn = state ? Object.assign(fileIn || {}, extra || {}, { state }) : null;
+  clearTimeout(fileInTimer);
+  if (state === 'done' || state === 'fail') fileInTimer = setTimeout(() => { fileIn = null; pushLink(); }, 15000);
+  pushLink();
+}
 function fileState(state, extra) {
   if (!fileSend) return;
   Object.assign(fileSend, extra || {}, { state });
@@ -831,6 +843,7 @@ function linkInfo() {
     paired: !!linkKey(), listening: st.listening, port: st.port, error: st.error, lastSeen: st.lastSeen, count: st.count, hosts: lanHosts(),
     phone: st.phone,
     recent: recentPhone.map(r => ({ nid: r.nid, app: r.app, title: r.title, text: r.text, reply: r.reply, replied: !!r.replied, icon: r.icon, img: r.img, t: r.t })),
+    fileIn: fileIn ? { name: fileIn.name, size: fileIn.size, got: fileIn.got, state: fileIn.state } : null,
     file: fileSend ? { name: fileSend.name, size: fileSend.size, got: fileSend.got, state: fileSend.state } : null,
     shared: lastShared ? { text: lastShared.text, t: lastShared.t, url: !!sharedUrl() } : null
   };
@@ -1034,6 +1047,7 @@ function registerIpcExtras() {
     pushLink();
     return { ok: true, name: o.name, size: o.size };
   });
+  ipcHandle('phone-file-show', () => { if (lastSaved && fs.existsSync(lastSaved)) shell.showItemInFolder(lastSaved); else shell.openPath(path.join(app.getPath('downloads'), 'Boya')); return true; });
   ipcHandle('phone-file-cancel', () => { if (fileSend) { fileOffers.cancel(fileSend.fid); fileState('fail'); } return true; });
   ipcHandle('shared-open', () => { const u = sharedUrl(); if (!u) return false; shell.openExternal(u); return true; });
   ipcHandle('shared-copy', () => { if (!lastShared) return false; clipboard.writeText(lastShared.text); return true; });
@@ -1191,6 +1205,27 @@ app.whenReady().then(() => {
       tabs: c.tabOrder.filter(t => TAB_NAMES[t] && !c.hiddenTabs.includes(t) && !(t === 'bright' && !lastBright.supported)).map(t => [TAB_NAMES[t], t]),
       apps: favs().slice(0, 40).map(f => [clean(f.name).slice(0, 60), appId(f)])
     };
+  };
+  link.inHandler = async msg => {
+    if (settings().acceptFiles === false) return { err: 'off' };
+    if (msg.type === 'fput-start') {
+      const r = await incoming.start({ name: msg.name, size: msg.size });
+      if (!r.err) { fileIn = null; fileInState('going', { name: r.name, size: msg.size, got: 0 }); }
+      return r;
+    }
+    if (msg.type === 'fput') {
+      const r = await incoming.chunk(msg);
+      if (r.got !== undefined && !r.err && fileIn) { fileIn.got = r.got; const now = Date.now(); if (now - fileInPushT > 1000) { fileInPushT = now; pushLink(); } }
+      if (r.err === 'write' && fileIn) fileInState('fail');
+      return r;
+    }
+    if (msg.type === 'fput-end') {
+      const r = await incoming.end(msg);
+      if (r.saved) { lastSaved = r.saved; fileInState('done', { name: r.name, got: r.size, size: r.size }); send('toast', { title: 'Archivo recibido', text: r.name, icon: '📥', ms: 5000 }); return { name: r.name }; }
+      if (r.err !== 'short') fileInState('fail');
+      return r;
+    }
+    incoming.abort(msg); if (fileIn && fileIn.state === 'going') fileInState('fail'); return {};
   };
   link.fileHandler = async msg => {
     if (msg.type === 'fget') {

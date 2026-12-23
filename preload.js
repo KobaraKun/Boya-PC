@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('boya', {
   linkFirewallGet: () => ipcRenderer.invoke('link-firewall-get'),
   linkFirewallAdd: () => ipcRenderer.invoke('link-firewall-add'),
   phoneFile: () => ipcRenderer.invoke('phone-file'),
+  phoneFileShow: () => ipcRenderer.invoke('phone-file-show'),
   phoneFileCancel: () => ipcRenderer.invoke('phone-file-cancel'),
   phoneCmd: c => ipcRenderer.invoke('phone-cmd', c),
   sharedOpen: () => ipcRenderer.invoke('shared-open'),
