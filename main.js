@@ -365,6 +365,8 @@ function settings() {
     remoteCfg: c.remoteCfg !== false,
     remoteAct: c.remoteAct !== false,
     acceptFiles: c.acceptFiles !== false,
+    remotePower: c.remotePower !== false,
+    sendToMenu: c.sendToMenu !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
     pcAlertDl: c.pcAlertDl === true,
@@ -454,6 +456,8 @@ function cleanPatch(p) {
   if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
   if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
   if (typeof p.acceptFiles === 'boolean') o.acceptFiles = p.acceptFiles;
+  if (typeof p.remotePower === 'boolean') o.remotePower = p.remotePower;
+  if (typeof p.sendToMenu === 'boolean') o.sendToMenu = p.sendToMenu;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
   if (['click', 'hover'].includes(p.expandOn)) o.expandOn = p.expandOn;
@@ -832,11 +836,45 @@ function fileInState(state, extra) {
   if (state === 'done' || state === 'fail') fileInTimer = setTimeout(() => { fileIn = null; pushLink(); }, 15000);
   pushLink();
 }
+// Cola de envíos al móvil (varios archivos desde el diálogo o desde «Enviar a» del Explorador)
+const SEND_FLAG = '--send-to-phone';
+let fileQueue = [];
+const pathsFromArgv = argv => { const i = argv.indexOf(SEND_FLAG); return i < 0 ? [] : argv.slice(i + 1).filter(a => typeof a === 'string' && a && !a.startsWith('--')).slice(0, 10); };
+function offerNext() {
+  if (fileSend && (fileSend.state === 'wait' || fileSend.state === 'going')) return;
+  while (fileQueue.length) {
+    const o = fileOffers.offer(fileQueue.shift());
+    if (o.error) continue;
+    if (!link.send({ c: 'file', fid: o.fid, name: o.name, size: o.size })) { fileOffers.cancel(o.fid); fileQueue = []; send('toast', { title: 'El móvil no está conectado', text: 'No se pudo enviar el archivo', icon: '📵', ms: 4000 }); return; }
+    fileSend = { fid: o.fid, name: o.name, size: o.size, got: 0, state: 'wait' };
+    pushLink();
+    return;
+  }
+}
+function queueFiles(paths) {
+  paths = paths.filter(f => typeof f === 'string' && !/^[\\/]{2}/.test(f));   // nada de rutas de red (\\servidor\...)
+  if (!paths.length) return { ok: false, error: 'invalid' };
+  if (!link.phoneOnline()) { send('toast', { title: 'El móvil no está conectado', text: 'Ábrelo en el mismo Wi-Fi y vuelve a intentarlo', icon: '📵', ms: 5000 }); return { ok: false, error: 'offline' }; }
+  fileQueue.push(...paths.slice(0, Math.max(0, 10 - fileQueue.length)));
+  const before = fileSend && (fileSend.state === 'wait' || fileSend.state === 'going');
+  offerNext();
+  if (paths.length > 1 || before) send('toast', { title: 'Archivos en cola', text: `${paths.length} para el móvil: se envían de uno en uno`, icon: '📤', ms: 4000 });
+  return { ok: true };
+}
+// Entrada «Enviar a → Boya (móvil)» del Explorador (clic derecho en archivos). Solo en la versión instalada.
+function applySendTo(on) {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo', 'Boya (enviar al móvil).lnk');
+  try {
+    if (on) shell.writeShortcutLink(lnk, 'create', { target: process.execPath, args: SEND_FLAG, description: 'Enviar al móvil con Boya', icon: process.execPath, iconIndex: 0 });
+    else if (fs.existsSync(lnk)) fs.unlinkSync(lnk);
+  } catch {}
+}
 function fileState(state, extra) {
   if (!fileSend) return;
   Object.assign(fileSend, extra || {}, { state });
   clearTimeout(fileSendTimer);
-  if (state === 'done' || state === 'fail') fileSendTimer = setTimeout(() => { fileSend = null; pushLink(); }, 12000);
+  if (state === 'done' || state === 'fail') { fileSendTimer = setTimeout(() => { if (fileSend && (fileSend.state === 'done' || fileSend.state === 'fail')) { fileSend = null; pushLink(); } }, 12000); if (fileQueue.length) setTimeout(offerNext, 600); }
   pushLink();
 }
 function linkInfo() {
@@ -1056,17 +1094,15 @@ function registerIpcExtras() {
   ipcHandle('phone-file', async () => {
     if (!link.phoneOnline()) return { ok: false, error: 'offline' };
     if (fileSend && (fileSend.state === 'wait' || fileSend.state === 'going')) return { ok: false, error: 'busy' };
-    const r = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, { title: 'Enviar un archivo al móvil', properties: ['openFile'] });
-    if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancel' };
-    const o = fileOffers.offer(r.filePaths[0]);
-    if (o.error) return { ok: false, error: o.error };
-    if (!link.send({ c: 'file', fid: o.fid, name: o.name, size: o.size })) { fileOffers.cancel(o.fid); return { ok: false, error: 'offline' }; }
-    fileSend = { fid: o.fid, name: o.name, size: o.size, got: 0, state: 'wait' };
-    pushLink();
-    return { ok: true, name: o.name, size: o.size };
+    const r = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, { title: 'Enviar archivos al móvil', properties: ['openFile', 'multiSelections'] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, error: 'cancel' };
+    const before = fileOffers.map.size;
+    const q = queueFiles(r.filePaths);
+    if (!q.ok) return q;
+    return fileSend ? { ok: true, name: fileSend.name, size: fileSend.size } : { ok: false, error: 'missing' };
   });
   ipcHandle('phone-file-show', () => { if (lastSaved && fs.existsSync(lastSaved)) shell.showItemInFolder(lastSaved); else shell.openPath(path.join(app.getPath('downloads'), 'Boya')); return true; });
-  ipcHandle('phone-file-cancel', () => { if (fileSend) { fileOffers.cancel(fileSend.fid); fileState('fail'); } return true; });
+  ipcHandle('phone-file-cancel', () => { fileQueue = []; if (fileSend) { fileOffers.cancel(fileSend.fid); fileState('fail'); } return true; });
   ipcHandle('shared-open', () => { const u = sharedUrl(); if (!u) return false; shell.openExternal(u); return true; });
   ipcHandle('shared-copy', () => { if (!lastShared) return false; clipboard.writeText(lastShared.text); return true; });
   ipcHandle('update-check', () => runUpdateCheck(true));
@@ -1148,7 +1184,7 @@ function registerIpcExtras() {
       patch.ntfy = n;
     }
     writeCfg({ ...cur, ...patch });
-    applyAutostart(!!readCfg().autostart);
+    applyAutostart(!!readCfg().autostart); applySendTo(settings().sendToMenu);
     registerShortcuts(); place(); sendConfig(); rebuildMenu(); ntfy.configure(phoneCfg());
     return { ok: true, settings: settings(), skipped };
   });
@@ -1190,7 +1226,10 @@ function registerIpcExtras() {
 }
 
 app.on('web-contents-created', (_e, wc) => { wc.on('will-attach-webview', ev => ev.preventDefault()); });
+app.on('second-instance', (_e, argv) => { const ps = pathsFromArgv(argv); if (ps.length) queueFiles(ps); });
 app.whenReady().then(() => {
+  applySendTo(settings().sendToMenu);
+  if (pathsFromArgv(process.argv).length) setTimeout(() => send('toast', { title: 'Boya estaba cerrada', text: 'Ya está abierta: vuelve a enviar los archivos al móvil', icon: '📤', ms: 6000 }), 7000);
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
@@ -1223,12 +1262,31 @@ app.whenReady().then(() => {
   bridge.on('bright', m => { if (m) lastBright = { supported: !!m.supported, value: Number.isFinite(m.value) ? m.value : 0 }; });
   const TAB_NAMES = { music: 'Música', sound: 'Sonido', bright: 'Brillo', output: 'Salida', conn: 'Conexiones', apps: 'Apps', launcher: 'Lanzador', phone: 'Móvil', system: 'Equipo', settings: 'Ajustes' };
   const appId = f => crypto.createHash('sha1').update(String(f.path || '')).digest('hex').slice(0, 12);
+  // Bloquear / suspender / apagar desde el móvil: solo órdenes cerradas (nunca texto del móvil en un comando)
+  let shutAt = 0, shutTimer = 0;
+  const SHUT_MIN = [1, 15, 30, 60, 120];
+  const powerCmd = (a, v) => {
+    if (a === 'lock') return ['rundll32.exe', ['user32.dll,LockWorkStation']];
+    if (a === 'sleep') return ['rundll32.exe', ['powrprof.dll,SetSuspendState', '0,1,0']];
+    if (a === 'shutdown' && SHUT_MIN.includes(v)) return ['shutdown.exe', ['/s', '/t', String(v * 60)]];
+    if (a === 'shutdown-cancel') return ['shutdown.exe', ['/a']];
+    return null;
+  };
+  const doPower = (a, v) => {
+    if (settings().remotePower === false) return;
+    const c = powerCmd(a, v); if (!c) return;
+    if (a === 'shutdown') { shutAt = Date.now() + v * 60e3; clearTimeout(shutTimer); shutTimer = setTimeout(() => { shutAt = 0; }, v * 60e3 + 5000); send('toast', { title: 'Apagado programado', text: `Desde el móvil: el PC se apagará en ${v} min`, icon: '⏻', ms: 6000 }); }
+    if (a === 'shutdown-cancel') { shutAt = 0; clearTimeout(shutTimer); send('toast', { title: 'Apagado cancelado', text: 'Desde el móvil', icon: '⏻', ms: 4000 }); }
+    if (process.platform === 'win32') execFile(c[0], c[1], { windowsHide: true, timeout: 10000 }, () => {});
+  };
+  link.__powerCmd = powerCmd;
   const actState = () => {
     const c = settings(), m = lastMedia && lastMedia.has ? lastMedia : null;
     const clean = t => String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120);
     return {
       state: { has: !!m, playing: !!m && m.status === 'Playing', title: m ? clean(m.title) : '', artist: m ? clean(m.artist) : '', vol: lastAudio.vol, mute: lastAudio.mute, bright: lastBright.supported ? Math.round(lastBright.value) : -1, bat: lastPcBat ? lastPcBat.pct : -1, chg: !!(lastPcBat && lastPcBat.chg) },
       tabs: c.tabOrder.filter(t => TAB_NAMES[t] && !c.hiddenTabs.includes(t) && !(t === 'bright' && !lastBright.supported)).map(t => [TAB_NAMES[t], t]),
+      power: c.remotePower !== false ? { shutAt } : null,
       apps: favs().slice(0, 40).map(f => [clean(f.name).slice(0, 60), appId(f)])
     };
   };
@@ -1280,6 +1338,7 @@ app.whenReady().then(() => {
       else if (a === 'mute' && typeof v === 'boolean') { bridge.send('mute ' + (v ? 1 : 0)); lastAudio.mute = v; }
       else if (a === 'bright' && typeof v === 'number' && Number.isFinite(v) && lastBright.supported) { const x = Math.round(Math.min(100, Math.max(0, v))); bridge.send('bright ' + x); lastBright.value = x; }
       else if (a === 'island') send('toggle');
+      else if (a === 'lock' || a === 'sleep' || a === 'shutdown' || a === 'shutdown-cancel') doPower(a, v);
       else if (a === 'tab' && typeof v === 'string' && TAB_NAMES[v] && !settings().hiddenTabs.includes(v)) send('open-panel', v);
       else if (a === 'launch' && typeof v === 'string' && /^[0-9a-f]{12}$/.test(v)) {
         const f = favs().find(x => appId(x) === v);   // solo apps que ya están fijadas en Boya; el móvil nunca manda rutas

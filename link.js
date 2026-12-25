@@ -78,7 +78,7 @@ class LinkServer extends EventEmitter {
   constructor() {
     super();
     this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null;
-    this.lastSeen = 0; this.count = 0; this.ids = new Set(); this.hits = new Map();
+    this.lastSeen = 0; this.count = 0; this.ids = new Map(); this.big = 0; this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
   }
@@ -173,8 +173,10 @@ class LinkServer extends EventEmitter {
     if (!isPrivateIp(ip)) return this._reply(res, 403);
     if (req.method !== 'POST' || req.url !== '/boya/v1') return this._reply(res, 404);
     if (this._limited(ip, false)) return this._reply(res, 429);
-    const len = Number(req.headers['content-length']), max = req.headers['x-boya-big'] === '1' ? MAX_BIG : MAX_BODY;
+    const isBig = req.headers['x-boya-big'] === '1';
+    const len = Number(req.headers['content-length']), max = isBig ? MAX_BIG : MAX_BODY;
     if (!Number.isFinite(len) || len > max) return this._reply(res, 413);
+    if (isBig) { if (this.big >= 3) return this._reply(res, 429); this.big++; let freed = false; const free = () => { if (!freed) { freed = true; this.big--; } }; res.once('close', free); req.once('close', free); }
     const chunks = []; let n = 0, dead = false;
     req.on('data', d => { n += d.length; if (n > max) { dead = true; req.destroy(); } else chunks.push(d); });
     req.on('error', () => {});
@@ -186,8 +188,9 @@ class LinkServer extends EventEmitter {
       const now = Date.now();
       if (!msg || msg.v !== 1 || typeof msg.t !== 'number' || Math.abs(now - msg.t) > SKEW_MS
         || typeof msg.id !== 'string' || msg.id.length < 6 || msg.id.length > 64 || this.ids.has(msg.id)) { this._limited(ip, true); return this._reply(res, 400); }
-      this.ids.add(msg.id);
-      if (this.ids.size > MAX_IDS) this.ids.delete(this.ids.values().next().value);
+      this.ids.set(msg.id, now);
+      // se olvidan por antigüedad (más allá de la ventana de validez), no por cantidad: así una subida larga no deja repetir peticiones viejas
+      for (const [k, t] of this.ids) { if (now - t > 2 * SKEW_MS || this.ids.size > 50000) this.ids.delete(k); else break; }
       this.lastSeen = now;
       const wasOnline = this.phoneOnline();
       const changed = this._setPhone(msg);

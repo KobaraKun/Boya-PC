@@ -6,6 +6,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.32.0 — energía desde el móvil, «Enviar a» y refuerzo de seguridad
+- **Móvil → PC:** bloquear, suspender y apagar (en 1 min, 15, 30, 60 o 120 min, con cancelar). Interruptor en Ajustes → Boya Móvil «Bloquear, suspender y apagar desde el móvil» (activado).
+- **Enviar a → Boya (enviar al móvil):** clic derecho sobre uno o varios archivos del Explorador → Enviar a. Se mandan al móvil de uno en uno. Se puede quitar en Ajustes. Solo en la versión instalada.
+- «Archivo…» ahora admite varios archivos.
+- **Seguridad** (revisión de lo nuevo): nombres de archivo con punto o espacio final ya no esconden extensiones; más tipos peligrosos bloqueados; los archivos recibidos del móvil llevan la marca de «descargado de internet» de Windows; subidas simultáneas ya no se pisan; las peticiones repetidas se rechazan aunque haya muchas seguidas; límite de peticiones grandes a la vez; rutas de red no aceptadas en «Enviar a».
+
 ## 0.31.0 — red en Equipo y menos gasto
 - **Equipo**: la tarjeta Internet muestra velocidad de bajada y subida (Mb/s) y latencia. Con Boya Móvil 1.13 también sale en «Equipo en vivo».
 - **Ajustes → Uso de Boya**: CPU, memoria y procesos de Boya en directo.

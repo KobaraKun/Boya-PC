@@ -7,8 +7,11 @@ const MAX_SIZE = 5 * 1024 * 1024 * 1024, MAX_CHUNK = 4 * 1024 * 1024, MAX_OFFERS
 const FID_RE = /^[a-f0-9]{24}$/;
 
 function cleanName(p) {
-  let n = path.win32.basename(String(p || '')).replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, '_').replace(/^\.+/, '').trim();
-  if (n.length > 100) { const e = path.extname(n).slice(0, 12); n = n.slice(0, 100 - e.length) + e; }
+  let n = path.win32.basename(String(p || '')).replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, '_');
+  // Windows quita los puntos y espacios del final (y no se admiten al principio): «a.exe.» acabaría siendo «a.exe»
+  n = n.replace(/^[\s.]+/, '').replace(/[\s.]+$/, '');
+  if (n.length > 100) { const e = path.extname(n).slice(0, 12); n = n.slice(0, 100 - e.length) + e; n = n.replace(/[\s.]+$/, ''); }
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(n)) n = '_' + n;   // nombres reservados de Windows
   return n || 'archivo';
 }
 

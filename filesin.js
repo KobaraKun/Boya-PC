@@ -6,18 +6,21 @@ const { cleanName, MAX_SIZE } = require('./files');
 
 const IDLE_MS = 10 * 60 * 1000, MAX_CHUNK = 1024 * 1024 + 16, KEEP_FREE = 500 * 1024 * 1024;
 // Tipos que ejecutan cosas al abrirse: no se aceptan desde el móvil.
-const BAD_EXT = new Set(['.exe', '.msi', '.bat', '.cmd', '.com', '.scr', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.hta', '.jar', '.lnk', '.reg', '.dll', '.cpl', '.msc', '.appx', '.msix', '.url', '.scf']);
+const BAD_EXT = new Set(['.pif', '.appref-ms', '.library-ms', '.searchconnector-ms', '.settingcontent-ms', '.vhd', '.vhdx', '.iso', '.img', '.application', '.gadget', '.msp', '.mst', '.inf', '.chm', '.sct', '.wsc', '.ps1xml', '.psc1', '.jnlp', '.rdp', '.diagcab', '.theme', '.themepack', '.xll', '.shb', '.shs', '.ocx', '.sys', '.docm', '.xlsm', '.pptm', '.dotm', '.xlam', '.ppam', '.sldm', '.wsf', '.hta', '.exe', '.msi', '.bat', '.cmd', '.com', '.scr', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.hta', '.jar', '.lnk', '.reg', '.dll', '.cpl', '.msc', '.appx', '.msix', '.url', '.scf']);
 const TID_RE = /^[a-f0-9]{16}$/;
 
 class FileIn {
-  constructor(dir) { this.dir = dir; this.cur = null; }
+  constructor(dir) { this.dir = dir; this.cur = null; this._chain = Promise.resolve(); }
+  // Una sola operación a la vez: así dos peticiones simultáneas (reintentos) no se pisan
+  _serial(fn) { const r = this._chain.then(fn, fn); this._chain = r.catch(() => {}); return r; }
   _drop(del) {
     const c = this.cur; this.cur = null; if (!c) return;
     clearTimeout(c.timer);
     try { c.fh.close().catch(() => {}); } catch {}
     if (del) { try { fs.unlinkSync(c.part); } catch {} }
   }
-  async start(msg) {
+  start(msg) { return this._serial(() => this._start(msg)); }
+  async _start(msg) {
     const size = msg && msg.size;
     if (!Number.isSafeInteger(size) || size <= 0) return { err: 'size' };
     if (size > MAX_SIZE) return { err: 'big' };
@@ -35,19 +38,21 @@ class FileIn {
     } catch { return { err: 'write' }; }
   }
   // Trozo en la posición off. Si no es la que toca, se contesta con la que toca para que el móvil reanude desde ahí.
-  async chunk(msg) {
+  chunk(msg) { return this._serial(() => this._chunk(msg)); }
+  async _chunk(msg) {
     const c = this.cur;
     if (!c || !TID_RE.test(String(msg.tid)) || msg.tid !== c.tid) return { err: 'gone' };
     if (typeof msg.data !== 'string' || msg.data.length > MAX_CHUNK * 1.4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(msg.data)) return { err: 'bad' };
     if (msg.off !== c.got) return { got: c.got };
     const buf = Buffer.from(msg.data, 'base64');
     if (buf.length === 0 || buf.length > MAX_CHUNK || c.got + buf.length > c.size) return { err: 'bad' };
-    try { await c.fh.write(buf, 0, buf.length, c.got); } catch { this._drop(true); return { err: 'write' }; }
+    try { await c.fh.write(buf, 0, buf.length, c.got); } catch { if (this.cur === c) this._drop(true); return { err: 'write' }; }
     c.got += buf.length; c.t = Date.now();
     clearTimeout(c.timer); c.timer = setTimeout(() => { if (this.cur === c) this._drop(true); }, IDLE_MS);
     return { got: c.got };
   }
-  async end(msg) {
+  end(msg) { return this._serial(() => this._end(msg)); }
+  async _end(msg) {
     const c = this.cur;
     if (!c || msg.tid !== c.tid) return { err: 'gone' };
     if (c.got !== c.size) return { got: c.got, err: 'short' };
@@ -57,11 +62,12 @@ class FileIn {
       const ext = path.extname(c.name), base = c.name.slice(0, c.name.length - ext.length);
       while (fs.existsSync(final)) final = path.join(this.dir, base + ' (' + (n++) + ')' + ext);
       fs.renameSync(c.part, final);
+      try { if (process.platform === 'win32') fs.writeFileSync(final + ':Zone.Identifier', '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch {}   // «Mark of the Web»: SmartScreen y Office desconfían de lo que viene de fuera
       clearTimeout(c.timer); this.cur = null;
       return { saved: final, name: path.basename(final), size: c.size };
-    } catch { this._drop(true); return { err: 'write' }; }
+    } catch { if (this.cur === c) this._drop(true); return { err: 'write' }; }
   }
-  abort(msg) { if (this.cur && msg.tid === this.cur.tid) this._drop(true); return {}; }
+  abort(msg) { return this._serial(async () => { if (this.cur && msg.tid === this.cur.tid) this._drop(true); return {}; }); }
   progress() { const c = this.cur; return c ? { name: c.name, size: c.size, got: c.got } : null; }
 }
 module.exports = { FileIn, BAD_EXT };
