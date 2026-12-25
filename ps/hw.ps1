@@ -74,7 +74,7 @@ function Build-Gpus($nvGpu, $luids) {
 
 [Console]::Out.WriteLine('{"type":"ready"}')
 while ($true) {
-  $o = [ordered]@{ type = 'hw'; gpu = $null; gpus = @(); gpuUtil = $null; temp = $null; mhz = $null }
+  $o = [ordered]@{ type = 'hw'; gpu = $null; gpus = @(); net = $null; gpuUtil = $null; temp = $null; mhz = $null }
   try {
     if ($nv) {
       $l = (& $nv --query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,fan.speed,clocks.gr --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
@@ -89,6 +89,15 @@ while ($true) {
     if ($s) { $sum = ($s | Measure-Object -Property CookedValue -Sum).Sum; $o.gpuUtil = [math]::Round([math]::Min(100, $sum), 0) }
   } catch { }
   try { $o.gpus = @(Build-Gpus $o.gpu (Get-LuidStats)) } catch { Log "gpus: $_" }
+  try {
+    # Velocidad de red: suma de las tarjetas reales (sin filtros ni adaptadores virtuales, que repetirían los mismos bytes)
+    $rx = 0.0; $tx = 0.0
+    foreach ($c in (Get-Counter -Counter '\Network Interface(*)\Bytes Received/sec', '\Network Interface(*)\Bytes Sent/sec' -ErrorAction Stop).CounterSamples) {
+      if ($c.InstanceName -match 'isatap|Loopback|Teredo|6to4|Pseudo|vEthernet|VirtualBox|VMware|Bluetooth|WAN Miniport|Hyper-V|Tunnel|Filter|Scheduler|Npcap|Driver|WFP|QoS|Lightweight') { continue }
+      if ($c.Path -match 'received') { $rx += $c.CookedValue } else { $tx += $c.CookedValue }
+    }
+    $o.net = [ordered]@{ rx = [math]::Round($rx); tx = [math]::Round($tx) }
+  } catch { }
   try {
     $t = (Get-Counter -Counter '\Thermal Zone Information(*)\Temperature' -ErrorAction Stop).CounterSamples | ForEach-Object { $_.CookedValue - 273.15 } | Where-Object { $_ -gt 1 -and $_ -lt 130 }
     if ($t) { $o.temp = [math]::Round(($t | Measure-Object -Maximum).Maximum, 0) }

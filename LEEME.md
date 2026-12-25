@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.31.0 — red en Equipo y menos gasto
+- **Equipo**: la tarjeta Internet muestra velocidad de bajada y subida (Mb/s) y latencia. Con Boya Móvil 1.13 también sale en «Equipo en vivo».
+- **Ajustes → Uso de Boya**: CPU, memoria y procesos de Boya en directo.
+- Menos gasto: el dock solo recibe el ratón cuando se mueve y la isla compacta se repinta 2 veces por segundo en vez de ~7.
+
 ## 0.30.0 — recibir archivos del móvil (hasta 5 GB)
 - Desde el móvil: Compartir → «Boya (enviar al PC)» con uno o varios archivos. Llegan a **Descargas\\Boya**, con barra de progreso en la pestaña Móvil, botón **Mostrar** y aviso en la isla. Reanuda si se corta el Wi-Fi. Necesita Boya Móvil 1.12.
 - Por seguridad no se aceptan programas ni scripts (.exe, .bat, .ps1, .js, .lnk…). Interruptor **Aceptar archivos del móvil** en Ajustes → Boya Móvil (activado; solo se cambia desde el PC).

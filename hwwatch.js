@@ -21,6 +21,7 @@ function sanitize(msg) {
       name: String(x.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 60), kind: x.kind === 'dedicated' ? 'dedicated' : 'integrated',
       util: num(x.util, 0, 100), temp: num(x.temp, 1, 150), memUsed: num(x.memUsed, 0, 1e6), memTotal: num(x.memTotal, 0, 1e6)
     })).filter(x => x.name),
+    net: msg.net && typeof msg.net === 'object' ? { rx: num(msg.net.rx, 0, 1e11), tx: num(msg.net.tx, 0, 1e11) } : null,
     gpuUtil: num(msg.gpuUtil, 0, 100), temp: num(msg.temp, 1, 150), mhz: num(msg.mhz, 0, 10000)
   };
 }

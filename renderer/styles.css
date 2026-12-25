@@ -399,6 +399,7 @@ html[data-theme="contrast"] #island[data-mstyle="now"][data-mode="expanded"][dat
 .sys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 14px; }
 .sys-card { padding: 12px 14px; border-radius: var(--r-chip); background: rgba(var(--ink), .08); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sys-k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.sys-card.wide { grid-column: span 2; }
 .sys-card b { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sNet { font-size: 16px; line-height: 28px; }
 .sys-card small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; }

@@ -173,7 +173,9 @@ function startDockTimer() {
     for (const r of docks.values()) {
       if (!r.win || r.win.isDestroyed() || !r.win.isVisible()) continue;
       const b = r.win.getBounds();
-      r.win.webContents.send('dock-cursor', { x: p.x - b.x, y: p.y - b.y });
+      const cx = p.x - b.x, cy = p.y - b.y;
+      // solo se avisa al dock cuando el ratón cambia de sitio (o cada ~2 s, por si acaso): antes eran 16 mensajes por segundo siempre
+      if (r.lx !== cx || r.ly !== cy || dockTick % 30 === 0) { r.lx = cx; r.ly = cy; r.win.webContents.send('dock-cursor', { x: cx, y: cy }); }
       if (dockTick % 40 === 0) { try { r.win.moveTop(); } catch {} }
     }
   }, 60);
@@ -887,7 +889,23 @@ function cpuNow() {
     return a;
   }, { idle: 0, total: 0 });
 }
+// Latencia a internet: un apretón TCP a un servidor público, como mucho una vez cada 3 s y solo mientras alguien mira el dato.
+let lastPing = null, pingAt = 0, pinging = false;
+function measurePing() {
+  const now = Date.now();
+  if (pinging || now - pingAt < 3000) return;
+  pinging = true; pingAt = now;
+  const t0 = process.hrtime.bigint(), sock = require('net').connect({ host: '1.1.1.1', port: 443, timeout: 2000 });
+  const done = ms => { pinging = false; lastPing = ms; try { sock.destroy(); } catch {} };
+  sock.once('connect', () => done(Math.max(1, Math.round(Number(process.hrtime.bigint() - t0) / 1e6))));
+  sock.once('timeout', () => done(null)); sock.once('error', () => done(null));
+}
+function netNow() {
+  const h = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;
+  return h && h.net ? { rx: h.net.rx, tx: h.net.tx, ping: lastPing } : { rx: null, tx: null, ping: lastPing };
+}
 function sendSys() {
+  measurePing();
   const now = cpuNow();
   let cpu = null;
   if (prevCpu) {
@@ -898,7 +916,7 @@ function sendSys() {
   const total = os.totalmem(), free = os.freemem();
   let onBattery = false;
   try { onBattery = powerMonitor.isOnBatteryPower(); } catch {}
-  send('sys', { cpu, ram: Math.round((1 - free / total) * 100), usedGb: (total - free) / 2 ** 30, totalGb: total / 2 ** 30, uptime: os.uptime(), onBattery });
+  send('sys', { cpu, ram: Math.round((1 - free / total) * 100), usedGb: (total - free) / 2 ** 30, totalGb: total / 2 ** 30, uptime: os.uptime(), onBattery, net: netNow() });
 }
 
 let hasBatteryP = null;
@@ -1155,6 +1173,14 @@ function registerIpcExtras() {
     if (m.kind === 'bat' && Number.isFinite(pct) && pct >= 0 && pct <= 100 && settings().pcAlertBat)
       pcAlert('bat', pct <= 10 ? 'Batería del PC muy baja' : 'Batería del PC baja', `${Math.round(pct)} %: conecta el cargador`, 20 * 60e3);
   });
+  // Cuánto gasta Boya ahora mismo (todos sus procesos): CPU como % de la CPU total del PC, y memoria en MB
+  ipcHandle('app-perf', () => {
+    try {
+      const ms = app.getAppMetrics(); let cpu = 0, mem = 0;
+      for (const m of ms) { cpu += (m.cpu && m.cpu.percentCPUUsage) || 0; mem += (m.memory && m.memory.workingSetSize) || 0; }
+      return { cpu: Math.round(cpu / Math.max(1, os.cpus().length) * 10) / 10, mb: Math.round(mem / 1024), procs: ms.length };
+    } catch { return null; }
+  });
   ipcHandle('has-battery', () => hasBattery());
   ipcOn('bridge-restart', () => bridge.restart());
   ipcHandle('bridge-diag', () => {
@@ -1274,7 +1300,8 @@ app.whenReady().then(() => {
         cpu: sysPct.cpu === null ? -1 : sysPct.cpu, ram: Math.round((1 - free / total) * 100), ramUsed: used, ramTotal: tot,
         gpu: main && main.u >= 0 ? main.u : (g && Number.isFinite(g.util) ? Math.round(g.util) : (fresh && Number.isFinite(fresh.gpuUtil) ? Math.round(fresh.gpuUtil) : -1)),
         temp: fresh ? Math.round(Math.max((g && g.temp) || 0, fresh.temp || 0)) || -1 : -1,
-        gpus: gp
+        gpus: gp,
+        net: (() => { measurePing(); const n = netNow(); return { dn: n.rx === null ? -1 : n.rx, up: n.tx === null ? -1 : n.tx, ping: n.ping === null ? -1 : n.ping }; })()
       };
     }
     return st;

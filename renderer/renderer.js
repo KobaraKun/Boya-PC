@@ -960,6 +960,8 @@
     meter('sRamBar', m.ram);
     $('#sRamTxt').textContent = `${m.usedGb.toFixed(1)} de ${m.totalGb.toFixed(1)} GB`;
     $('#sUp').textContent = 'Encendido: ' + fmtUp(m.uptime);
+    const nt = m.net, rate = b => b == null ? '–' : (b * 8 / 1e6 >= 100 ? Math.round(b * 8 / 1e6) : (b * 8 / 1e6).toFixed(1).replace('.', ',')) + ' Mb/s';
+    $('#sSpeed').textContent = nt && nt.rx != null ? `↓ ${rate(nt.rx)} · ↑ ${rate(nt.tx)}` + (nt.ping != null ? ` · ${nt.ping} ms` : '') : (nt && nt.ping != null ? `${nt.ping} ms` : '');
     paintNet(); paintBattery();
   });
   api.onHw(m => {
@@ -1533,6 +1535,17 @@
       }));
     setList.append(act);
 
+    group('Uso de Boya');
+    const perf = el('div', 'set-note', 'Midiendo…');
+    setList.append(perf, el('div', 'set-note', 'La CPU es el porcentaje del total de tu procesador. En reposo debería quedarse cerca de 0 %.'));
+    (async function perfLoop() {
+      if (!perf.isConnected || island.dataset.panel !== 'settings') return;
+      let r = null; try { r = await api.perf(); } catch {}
+      if (!perf.isConnected) return;
+      perf.textContent = r ? `CPU ${String(r.cpu).replace('.', ',')} % · Memoria ${r.mb} MB · ${r.procs} procesos` : 'No disponible';
+      setTimeout(perfLoop, 3000);
+    })();
+
     group('Música y volumen');
     const st = el('div', 'bstat');
     st.append(el('i', 'bdot ' + (S.bridge.state || '')), el('span', '', BRIDGE_TXT[S.bridge.state] || S.bridge.state));
@@ -1712,6 +1725,7 @@
     $('#bar').style.cursor = est || !(dur > 0) ? 'default' : 'pointer';
   }
   initBattery().then(b => { S.bat = b; });
-  setInterval(tick, 150);
-  tick(); paintVolume();
+  // La isla se repinta cada 150 ms solo cuando hace falta (abierta, para la letra y la barra); compacta, cada 500 ms
+  (function loop() { tick(); setTimeout(loop, island.dataset.mode === 'compact' ? 500 : 150); })();
+  paintVolume();
 })();
