@@ -1347,6 +1347,7 @@ app.whenReady().then(() => {
   });
   stopScreenShare = why => screenShare.stop(why);
   link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);
+  link.streamHandler = (msg, out, begin) => screenShare.attach(msg, out, begin);
   link.fileHandler = async msg => {
     if (msg.type === 'fget') {
       const r = await fileOffers.read({ fid: msg.fid, off: msg.off, len: msg.len });

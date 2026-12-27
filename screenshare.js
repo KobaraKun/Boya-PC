@@ -1,7 +1,6 @@
 // Compartir la pantalla del PC con el móvil (solo ver). Una ventana oculta captura y codifica (H.264 con WebCodecs);
 // aquí se guardan los últimos fotogramas y el móvil los va pidiendo por el enlace cifrado (scr-start / scr-pull / scr-stop).
 const path = require('path');
-const { performance } = require('perf_hooks');
 
 const PROFILES = { low: { w: 960, fps: 20, bitrate: 1500000 }, mid: { w: 1280, fps: 30, bitrate: 4000000 }, high: { w: 1920, fps: 30, bitrate: 8000000 } };
 const SID_RE = /^[A-Za-z0-9]{8,32}$/;
@@ -40,6 +39,7 @@ class ScreenShare {
   constructor(d) {
     this.d = d; this.ring = new FrameRing(); this.sid = ''; this.state = 'idle'; this.win = null; this.cfg = null; this.err = '';
     this.lastPull = 0; this.timer = null; this.askAbort = null; this.startTimer = null; this.gen = 0;
+    this.out = null; this.pingTimer = null; this.lastSend = 0; this.skip = false; this.phone = null;
     this.fast = d.fast || null; this.enc = ''; this.slowWhy = '';
     this.sent = []; this.hw = ''; this.since = 0; this.peer = ''; this.monName = '';
     const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
@@ -57,7 +57,31 @@ class ScreenShare {
     d.ipcMain.on('cap-err', (e, msg) => { if (own(e)) this._fail(String(msg || 'error').slice(0, 120)); });
   }
 
-  _frame(key, ts, buf) { this.ring.push(key, ts, buf); this.sent.push([Date.now(), buf.length]); if (this.sent.length > 600) this.sent.shift(); }
+  _frame(key, ts, buf) { this.ring.push(key, ts, buf); this.sent.push([Date.now(), buf.length]); if (this.sent.length > 600) this.sent.shift(); if (this.out) this._stream(this.ring.frames[this.ring.frames.length - 1]); }
+
+  /** El móvil abre una conexión continua: se empieza por el último fotograma clave y luego van según salen. */
+  attach(msg, out, begin) {
+    if (msg.sid !== this.sid || this.state !== 'ok') return false;
+    const old = this.out; this.out = null; if (old) old.close();
+    begin(); this.out = out; this.lastPull = this.lastSend = Date.now(); this.skip = false; this.graceTo = Date.now() + 2000;   // la tanda inicial (hasta 2 s de vídeo) no cuenta como atasco
+    out.onClose(() => { if (this.out === out) this.out = null; });
+    const f = this.ring.frames; let i = f.length - 1; while (i > 0 && !f[i].k) i--;
+    if (i >= 0 && f[i].k) for (; i < f.length; i++) this._write(f[i].k ? 2 : 1, f[i].s, f[i].t, f[i].b); else this.skip = true;
+    clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => { if (this.out !== out) return clearInterval(this.pingTimer); if (Date.now() - this.lastSend > 900) this._write(3, 0, 0, null); }, 500);
+    return true;
+  }
+
+  _stream(f) {
+    if (!f) return;
+    // Si la red no da abasto, se salta hasta el siguiente fotograma clave en vez de acumular retraso
+    const q = this.out.buffered(), max = Math.max(256 * 1024, (this.rate || 8e6) / 8 * 0.35);
+    if (q < max / 2) this.graceTo = 0;
+    if (this.skip ? !(f.k && q < max / 2) : q > max && Date.now() > this.graceTo) { this.skip = true; return; }
+    this.skip = false; this._write(f.k ? 2 : 1, f.s, f.t, f.b);
+  }
+
+  _write(type, seq, pts, data) { this.lastSend = Date.now(); this.out.send(type, seq, pts, data, () => { this.lastPull = Date.now(); }); }
 
   async screens() {
     const ds = this.d.screen.getAllDisplays(), prim = this.d.screen.getPrimaryDisplay().id;
@@ -74,6 +98,11 @@ class ScreenShare {
     if (t === 'scr-start') return this._start(msg, peer);
     if (msg.sid !== this.sid) return { state: 'end' };
     if (t === 'scr-stop') { this.stop('El móvil dejó de ver la pantalla'); return { state: 'end' }; }
+    if (t === 'scr-stat') { const n = (v, hi) => (Number.isFinite(v) && v >= 0 && v <= hi ? Math.round(v) : null); this.phone = { fps: n(msg.fps, 240), lat: n(msg.lat, 5000), drop: n(msg.drop, 1e6), t: Date.now() };
+      // El móvil dice por qué imagen va: si se ha quedado más de 0,7 s atrás (búferes de red llenos), se corta hasta el siguiente fotograma clave
+      const f = this.ring.frames, l = f[f.length - 1];
+      if (this.out && l && Number.isInteger(msg.seq) && msg.seq > 0 && Date.now() > this.graceTo) { const g = f.find(x => x.s === msg.seq); if (g ? l.t - g.t > 7e5 : msg.seq < f[0].s) this.skip = true; }
+      return {}; }
     if (t === 'scr-pull') {
       if (this.state === 'asking' || this.state === 'starting') return { state: 'wait' };
       if (this.state !== 'ok') return { state: this.state === 'deny' ? 'deny' : 'end', err: this.err };
@@ -101,6 +130,7 @@ class ScreenShare {
     const p = { w: base.w, fps, bitrate: Math.round(base.bitrate * Math.max(1, Math.pow(fps / 30, 0.7))) };
     const w = Math.max(2, Math.min(p.w, mon.w) & ~1), h = Math.max(2, Math.round(w * mon.h / mon.w) & ~1);
     this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring = new FrameRing(Math.max(90, fps * 3), 8 * 1024 * 1024, Math.max(45, fps));
+    this.rate = p.bitrate; this.phone = null;
     this.fps = fps; this.peer = String(peer || '').slice(0, 40); this.monName = mon.n;
     const gen = ++this.gen, ab = new AbortController(); this.askAbort = ab;
     this.d.toast({ title: 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
@@ -126,7 +156,7 @@ class ScreenShare {
     const gen = this.gen, mine = () => gen === this.gen;
     this.fast.start({ x: mon.rect.x, y: mon.rect.y, w, h, fps: p.fps, bitrate: p.bitrate, nvidiaFirst: this.d.nvidiaFirst ? this.d.nvidiaFirst() : true }, {
       start: i => { if (!mine()) return; this.enc = i.enc; this.hw = 'hw'; this.cfg = { codec: 'h264', w, h }; this.state = 'ok'; this.lastPull = this.since = Date.now(); this.sent = []; this.d.active(true); },
-      frame: (key, buf) => { if (mine() && this.state === 'ok' && buf.length <= 1.5 * 1024 * 1024) this._frame(key, Math.round(performance.now() * 1000), buf); },
+      frame: (key, buf, pts) => { if (mine() && this.state === 'ok' && buf.length <= 1.5 * 1024 * 1024) this._frame(key, Math.round(pts), buf); },
       fail: why => { if (!mine()) return; this.slowWhy = why; this._launch(mon, w, h, p); },
       lost: why => { if (mine()) { console.error('[captura] perdida:', why); this.stop('No se pudo seguir capturando la pantalla'); } }
     });
@@ -173,6 +203,7 @@ class ScreenShare {
     clearInterval(this.timer); clearTimeout(this.startTimer); this.timer = null;
     if (this.askAbort) { try { this.askAbort.abort(); } catch {} this.askAbort = null; }
     if (this.fast) this.fast.stop();
+    const o = this.out; this.out = null; clearInterval(this.pingTimer); if (o) { o.send(4, 0, 0, null); o.close(); }
     const w = this.win; this.win = null;
     if (w && !w.isDestroyed()) { try { w.webContents.send('cap-stop'); } catch {} setTimeout(() => { try { if (!w.isDestroyed()) w.destroy(); } catch {} }, 400); }
     this.ring.clear(); this.state = 'idle'; this.sid = ''; this.cfg = null;
@@ -183,7 +214,7 @@ class ScreenShare {
   stats() {
     if (this.state !== 'ok') return null;
     const now = Date.now(), span = Math.max(1000, Math.min(3000, now - this.since)), r = this.sent.filter(x => now - x[0] <= span);
-    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy,
+    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy, ph: this.phone && now - this.phone.t < 7000 ? { fps: this.phone.fps, lat: this.phone.lat, drop: this.phone.drop } : null,
       fps: Math.round(r.length * 1000 / span), mbps: Math.round(r.reduce((a, x) => a + x[1], 0) * 8 / span / 100) / 10 };
   }
 

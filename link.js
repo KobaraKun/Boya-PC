@@ -77,7 +77,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null;
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null; this.streamHandler = null;
     this.lastSeen = 0; this.count = 0; this.ids = new Map(); this.big = 0; this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -240,11 +240,38 @@ class LinkServer extends EventEmitter {
           this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
         }).catch(() => this._reply(res, 400));
         return;
+      } else if (msg.type === 'scr-stream') {
+        // Vídeo de la pantalla por una sola conexión que se queda abierta: registros [largo u32][nonce 12][AES-GCM], atados a la sesión (sid).
+        const h = this.hits.get(ip); if (h && h.length) h.pop();
+        const sid = typeof msg.sid === 'string' && /^[A-Za-z0-9]{8,32}$/.test(msg.sid) ? msg.sid : '';
+        if (!sid || !this.streamHandler) return this._reply(res, 400);
+        const key = this.key, aad = Buffer.from('boya-v1-s|' + sid), closers = [];
+        let open = true;
+        const out = {
+          send(type, seq, ptsUs, data, cb) {
+            if (!open) return false;
+            const head = Buffer.alloc(13); head[0] = type; head.writeUInt32BE(seq >>> 0, 1); head.writeBigUInt64BE(BigInt(Math.max(0, Math.round(ptsUs))), 5);
+            const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv); c.setAAD(aad);
+            const parts = [c.update(head)]; if (data && data.length) parts.push(c.update(data)); parts.push(c.final(), c.getAuthTag());
+            const body = Buffer.concat(parts), len = Buffer.alloc(4); len.writeUInt32BE(12 + body.length, 0);
+            res.write(Buffer.concat([len, iv, body]), e => { if (!e && cb) cb(); });
+            return true;
+          },
+          buffered: () => res.writableLength,
+          close() { if (open) { open = false; res.end(); setTimeout(() => { try { res.destroy(); } catch {} }, 1500).unref(); } },
+          onClose(f) { closers.push(f); }
+        };
+        res.on('close', () => { open = false; for (const f of closers) f(); });
+        res.on('error', () => {});
+        let ok = false;
+        try { ok = this.streamHandler(msg, out, () => { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', Connection: 'close' }); if (res.socket) res.socket.setNoDelay(true); res.flushHeaders(); }); } catch { ok = false; }
+        if (!ok) { open = false; if (!res.headersSent) this._reply(res, 400); else res.destroy(); }
+        return;
       } else if (typeof msg.type === 'string' && msg.type.startsWith('scr-')) {
         // Pantalla del PC en el móvil: fotogramas cifrados que el móvil va pidiendo. Tampoco cuenta para el límite de ritmo.
         const h = this.hits.get(ip); if (h && h.length) h.pop();
         const sh = this.scrHandler;
-        if (!sh || !['scr-info', 'scr-start', 'scr-pull', 'scr-stop'].includes(msg.type)) return this._reply(res, 400);
+        if (!sh || !['scr-info', 'scr-start', 'scr-pull', 'scr-stop', 'scr-stat'].includes(msg.type)) return this._reply(res, 400);
         Promise.resolve().then(() => sh(msg, clean(msg.name, 40))).then(out => {
           if (!out || typeof out !== 'object') return this._reply(res, 400);
           if (changed || !wasOnline) this.emit('status', this.status());

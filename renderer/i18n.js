@@ -117,6 +117,7 @@
     [/^Móvil: (.+)$/, 'Phone: $1'],
     [/^Codificador al (\d+) %$/, 'Encoder at $1%'],
     [/^Capturador rápido no disponible · (.+)$/, 'Fast capture unavailable · $1'],
+    [/^móvil: (\d+) de (\d+)$/, 'phone: $1 of $2'],
     [/^pedidos: (\d+)$/, 'requested: $1'],
     [/^(.+) · Pantalla (\d+)( \(principal\))? · desde (?:hace (.+)|ahora)$/, (m, a, n, pr, t) => a + ' · Screen ' + n + (pr ? ' (main)' : '') + ' · ' + (t ? 'for ' + t : 'just now')],
     [/^No se pudo comprobar \((.+)\)\.$/, 'Could not check ($1).'],

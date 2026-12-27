@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.37.0 — pantalla más fluida en el móvil (con Boya Móvil 1.17)
+- El vídeo va por una sola conexión que se queda abierta, en vez de una petición por imagen, y lleva la hora exacta de cada captura para que el móvil lo pinte a su ritmo. Sigue cifrado (AES-256-GCM) y atado a cada sesión.
+- Si el Wi-Fi no da abasto se saltan imágenes en vez de acumular retraso.
+- En la pestaña Móvil, «Fluidez» dice cuántas imágenes por segundo se ven de verdad en el móvil. Con una Boya Móvil anterior todo sigue como antes.
+
 ## 0.36.0 — capturador rápido: más de 24 FPS y codificar con la NVIDIA
 - Compartir pantalla usa un capturador propio (`bin/boya-captura.exe`, 2 MB, FFmpeg reducido) en vez del de Chromium, que solo dedica la mitad del tiempo a capturar y se quedaba en unos 24 FPS.
 - Pide la **NVIDIA** directamente; si no hay o falla, la **AMD**; y si tampoco, vuelve solo al método de antes y la pestaña Móvil dice por qué. Con la pantalla girada se usa el método de antes.

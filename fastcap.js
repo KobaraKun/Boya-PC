@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { performance } = require('perf_hooks');
 
 const EXE = path.join(__dirname, 'bin', 'boya-captura.exe').replace('app.asar', 'app.asar.unpacked');
 const FIRST_MS = 5000, RETRY_MS = 700, GIVEUP_MS = 60000, MAX_TAG = 4 * 1024 * 1024;
@@ -24,11 +25,11 @@ class FlvReader {
       const type = this.buf[0] & 31, size = this.buf.readUIntBE(1, 3);
       if (size > MAX_TAG) throw new Error('fotograma demasiado grande');
       if (this.buf.length < 11 + size + 4) return;
-      const body = this.buf.subarray(11, 11 + size); this.buf = this.buf.subarray(11 + size + 4);
-      if (type === 9) this._video(body);
+      const ts = this.buf.readUIntBE(4, 3) + this.buf[7] * 0x1000000, body = this.buf.subarray(11, 11 + size); this.buf = this.buf.subarray(11 + size + 4);
+      if (type === 9) this._video(body, ts);
     }
   }
-  _video(b) {
+  _video(b, ts) {
     if (b.length < 5 || (b[0] & 15) !== 7) return;
     const data = b.subarray(5);
     if (b[1] === 0) this._config(data);
@@ -42,7 +43,7 @@ class FlvReader {
         if (nal !== 9 && !(key && (nal === 7 || nal === 8))) out.push(START, data.subarray(i, i + n));
         i += n;
       }
-      if (out.length > (key ? 1 : 0)) this.onFrame(key, Buffer.concat(out));
+      if (out.length > (key ? 1 : 0)) this.onFrame(key, Buffer.concat(out), ts);
     }
   }
   _config(c) {
@@ -70,7 +71,7 @@ function args(o, p) {
     ? ['-c:v', 'h264_nvenc', '-preset', 'p3', '-tune', 'ull', '-rc', 'cbr', '-zerolatency', '1', '-delay', '0', '-forced-idr', '1']
     : ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cbr', '-forced_idr', '1'];
   return ['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'info', '-filter_complex', `${grab},${conv}[v]`, '-map', '[v]', ...enc,
-    '-profile:v', 'high', '-b:v', n(o.bitrate), '-bufsize', n(o.bitrate / 4), '-g', '9999', '-bf', '0', '-force_key_frames', 'expr:gte(t,n_forced*2)',
+    '-profile:v', 'high', '-b:v', n(o.bitrate), '-bufsize', n(o.bitrate / 10), '-g', '9999', '-bf', '0', '-force_key_frames', 'expr:gte(t,n_forced*2)',
     '-fps_mode', 'passthrough', '-f', 'flv', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', 'pipe:1'];
 }
 
@@ -86,7 +87,7 @@ class FastCap {
 
   available() { return (process.platform === 'win32' || this.pre.length > 0) && fs.existsSync(this.exe); }
 
-  /** on: { start({enc}), frame(key, buf), fail(motivo), lost(motivo) } — fail: no llegó a arrancar; lost: se paró a medias y no vuelve. */
+  /** on: { start({enc}), frame(key, buf, ptsUs), fail(motivo), lost(motivo) } — fail: no llegó a arrancar; lost: se paró a medias y no vuelve. */
   start(o, on) {
     this.stop();
     const gen = ++this.gen; let list = plans(o.nvidiaFirst !== false);
@@ -113,10 +114,12 @@ class FastCap {
       try { proc = this.spawn(this.exe, [...this.pre, ...args(o, p)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return end(String(e.message)); }
       this.proc = proc;
       try { if (proc.pid) os.setPriority(proc.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch {}
-      const rd = new FlvReader((key, buf) => {
+      let base = null;   // el reloj del programa empieza de cero en cada arranque: se pasa al de aquí
+      const rd = new FlvReader((key, buf, ts) => {
         if (gen !== this.gen || over) return;
         if (!got) { if (!key) return; got = true; clearTimeout(t); downSince = 0; if (!live) { live = p; this.best = { p, nv: o.nvidiaFirst !== false }; on.start({ enc: p.enc }); } }
-        on.frame(key, buf);
+        if (base === null) base = performance.now() - ts;
+        on.frame(key, buf, (base + ts) * 1000);
       });
       proc.stdout.on('data', d => { if (!over) { try { rd.push(d); } catch (e) { end(e.message); } } });
       proc.stderr.on('data', d => { log = (log + d).slice(-6000); });

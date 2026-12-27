@@ -803,7 +803,7 @@
     set('#shGpuN', gpu ? 'Codificador al ' + (s.util === null ? 0 : s.util) + ' %' : s.hw === 'sw' ? 'Sin gráfica: gasta más' : late ? 'Windows no dice cuál' : 'Midiendo…');
     $('#shWhy').hidden = !s.slow; if (s.slow) set('#shWhy', 'Capturador rápido no disponible · ' + s.slow);
     set('#shFps', s.fps + ' FPS');
-    set('#shFpsN', s.fps <= 2 ? 'Pantalla quieta' : 'pedidos: ' + s.want);
+    set('#shFpsN', s.fps <= 2 ? 'Pantalla quieta' : s.ph && s.ph.fps !== null ? 'móvil: ' + s.ph.fps + ' de ' + s.want : 'pedidos: ' + s.want);
     set('#shVid', s.w + ' × ' + s.h);
     set('#shVidN', String(s.mbps).replace('.', ',') + ' Mbps');
   }
