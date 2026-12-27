@@ -57,16 +57,16 @@ class FlvReader {
   }
 }
 
-/** Opciones por orden: codificador (NVIDIA o AMD) y dónde se convierte el color (en la gráfica, más rápido, o en el procesador). */
+/** Opciones por orden: codificador (NVIDIA o AMD) y cómo llega la imagen (fast: sin parar a esperar a la gráfica que captura; gpu: esperando; cpu: color en el procesador). */
 function plans(nvidiaFirst) {
   const e = nvidiaFirst ? ['nvenc', 'amf'] : ['amf', 'nvenc'];
-  return e.flatMap(enc => [{ enc, conv: 'gpu' }, { enc, conv: 'cpu' }]);
+  return e.flatMap(enc => [{ enc, conv: 'fast' }, { enc, conv: 'gpu' }, { enc, conv: 'cpu' }]);
 }
 
 function args(o, p) {
   const n = v => String(Math.round(v));
   const grab = `ddagrab=mon_x=${n(o.x)}:mon_y=${n(o.y)}:framerate=${n(o.fps)}:dup_frames=0:idle_ms=600`;
-  const conv = p.conv === 'gpu' ? `scale_d3d11=${n(o.w)}:${n(o.h)}:format=nv12,hwdownload,format=nv12` : `hwdownload,format=bgra,scale=${n(o.w)}:${n(o.h)}:flags=fast_bilinear`;
+  const conv = p.conv === 'fast' ? `scale_d3d11=${n(o.w)}:${n(o.h)}:format=nv12:download=1` : p.conv === 'gpu' ? `scale_d3d11=${n(o.w)}:${n(o.h)}:format=nv12,hwdownload,format=nv12` : `hwdownload,format=bgra,scale=${n(o.w)}:${n(o.h)}:flags=fast_bilinear`;
   const enc = p.enc === 'nvenc'
     ? ['-c:v', 'h264_nvenc', '-preset', 'p3', '-tune', 'ull', '-rc', 'cbr', '-zerolatency', '1', '-delay', '0', '-forced-idr', '1']
     : ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cbr', '-forced_idr', '1'];
@@ -75,15 +75,22 @@ function args(o, p) {
     '-fps_mode', 'passthrough', '-f', 'flv', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', 'pipe:1'];
 }
 
+/** Medidas que el programa escribe cada 2 s («boya-t cap out=61 pres=165 acq=0.3 down=2.1»). Solo números. */
+function timing(line, into) {
+  const m = /boya-t (cap|gpu|enc) ([a-z0-9=. ]+)/.exec(line); if (!m) return false;
+  for (const x of m[2].matchAll(/([a-z]+)=(\d+(?:\.\d+)?)/g)) into[m[1] + '_' + x[1]] = Number(x[2]);
+  return true;
+}
+
 /** De todo lo que escribe el programa, la línea que explica el fallo. */
 function reason(log) {
-  const l = log.split(/\r?\n/).map(x => x.replace(/^\[[^\]]*\]\s*/, '').trim()).filter(x => x && !/^monitor /.test(x));
+  const l = log.split(/\r?\n/).map(x => x.replace(/^\[[^\]]*\]\s*/, '').trim()).filter(x => x && !/^(monitor|boya-t) /.test(x));
   const hit = l.find(x => /cannot load|not support|unsupported|denied|too many|failed|no capable|driver|error/i.test(x));
   return (hit || l[l.length - 1] || 'se cerró sin decir por qué').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 140);
 }
 
 class FastCap {
-  constructor(d = {}) { this.exe = d.exe || EXE; this.pre = d.pre || []; this.spawn = d.spawn || spawn; this.firstMs = d.firstMs || FIRST_MS; this.retryMs = d.retryMs || RETRY_MS; this.giveupMs = d.giveupMs || GIVEUP_MS; this.gen = 0; this.proc = null; this.best = null; }
+  constructor(d = {}) { this.exe = d.exe || EXE; this.pre = d.pre || []; this.spawn = d.spawn || spawn; this.firstMs = d.firstMs || FIRST_MS; this.retryMs = d.retryMs || RETRY_MS; this.giveupMs = d.giveupMs || GIVEUP_MS; this.gen = 0; this.proc = null; this.best = null; this.times = null; }
 
   available() { return (process.platform === 'win32' || this.pre.length > 0) && fs.existsSync(this.exe); }
 
@@ -122,7 +129,8 @@ class FastCap {
         on.frame(key, buf, (base + ts) * 1000);
       });
       proc.stdout.on('data', d => { if (!over) { try { rd.push(d); } catch (e) { end(e.message); } } });
-      proc.stderr.on('data', d => { log = (log + d).slice(-6000); });
+      let part = ''; this.times = { conv: p.conv };
+      proc.stderr.on('data', d => { log = (log + d).slice(-6000); const l = (part + d).split(/\r?\n/); part = l.pop().slice(-500); for (const x of l) timing(x, this.times); });
       proc.on('error', e => end(e.code === 'ENOENT' ? 'falta boya-captura.exe' : String(e.message)));
       proc.on('close', () => end(reason(log)));
     };
@@ -132,4 +140,4 @@ class FastCap {
   stop() { this.gen++; clearTimeout(this.timer); const p = this.proc; this.proc = null; if (p) { try { p.kill(); } catch {} } }
 }
 
-module.exports = { FastCap, FlvReader, plans, args, reason };
+module.exports = { FastCap, FlvReader, plans, args, reason, timing };

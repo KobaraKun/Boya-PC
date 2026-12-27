@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.38.0 — captura sin esperas y medidas de cada paso
+- Al compartir pantalla, el capturador ya no se para tras cada imagen a esperar a la gráfica que la entrega: recoge la anterior mientras la siguiente se prepara. Si las imágenes llegan espaciadas, no retrasa ninguna. Si este método no arranca, usa el de la 0.37.
+- La pestaña Móvil enseña las medidas de la captura (cuántas veces por segundo cambia la pantalla y los milisegundos de cada paso) para saber dónde está el límite en cada PC.
+
 ## 0.37.1 — compartir pantalla por encima de 64 FPS
 - El capturador esperaba entre imagen e imagen a saltos de 15,6 ms (lo normal en Windows), así que se quedaba en unos 64–70 FPS aunque se pidieran 120. Ahora usa el temporizador exacto de Windows. También pide prioridad a la gráfica para que un juego no lo deje para el final.
 

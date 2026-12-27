@@ -1,8 +1,194 @@
+diff --git a/libavcodec/nvenc.c b/libavcodec/nvenc.c
+index 4def151..8c84450 100644
+--- a/libavcodec/nvenc.c
++++ b/libavcodec/nvenc.c
+@@ -34,6 +34,7 @@
+ #include "libavutil/imgutils.h"
+ #include "libavutil/mem.h"
+ #include "libavutil/pixdesc.h"
++#include "libavutil/time.h"
+ #include "libavutil/timecode_internal.h"
+ #include "libavutil/mathematics.h"
+ #include "libavutil/mastering_display_metadata.h"
+@@ -3292,6 +3293,7 @@ int ff_nvenc_receive_packet(AVCodecContext *avctx, AVPacket *pkt)
+ {
+     NvencSurface *tmp_out_surf;
+     int res, res2;
++    int64_t boya_t;
+ 
+     NvencContext *ctx = avctx->priv_data;
+ 
+@@ -3306,6 +3308,7 @@ int ff_nvenc_receive_packet(AVCodecContext *avctx, AVPacket *pkt)
+             return res;
+     }
+ 
++    boya_t = av_gettime_relative();
+     res = nvenc_send_frame(avctx, frame);
+     if (res < 0) {
+         if (res != AVERROR(EAGAIN))
+@@ -3330,6 +3333,17 @@ int ff_nvenc_receive_packet(AVCodecContext *avctx, AVPacket *pkt)
+             return res;
+ 
+         av_fifo_write(ctx->unused_surface_queue, &tmp_out_surf, 1);
++
++        /* Boya: cuanto tarda en codificar cada imagen */
++        ctx->boya_us += av_gettime_relative() - boya_t;
++        ctx->boya_n++;
++        if (boya_t - ctx->boya_at > 2000000) {
++            if (ctx->boya_at)
++                av_log(avctx, AV_LOG_INFO, "boya-t enc ms=%.1f\n", ctx->boya_us / 1e3 / ctx->boya_n);
++            ctx->boya_at = boya_t;
++            ctx->boya_us = 0;
++            ctx->boya_n = 0;
++        }
+     } else if (avctx->internal->draining) {
+         return AVERROR_EOF;
+     } else {
+diff --git a/libavcodec/nvenc.h b/libavcodec/nvenc.h
+index 46f1d9f..1734d15 100644
+--- a/libavcodec/nvenc.h
++++ b/libavcodec/nvenc.h
+@@ -326,6 +326,8 @@ typedef struct NvencContext
+     int cbr_padding;
+     int multiview, multiview_supported;
+     int display_sei_sent;
++    int64_t boya_us, boya_at;
++    int boya_n;
+ } NvencContext;
+ 
+ int ff_nvenc_encode_init(AVCodecContext *avctx);
 diff --git a/libavfilter/vf_scale_d3d11.c b/libavfilter/vf_scale_d3d11.c
-index 093705c..61e074f 100644
+index 093705c..a4066f6 100644
 --- a/libavfilter/vf_scale_d3d11.c
 +++ b/libavfilter/vf_scale_d3d11.c
-@@ -222,7 +222,7 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+@@ -28,7 +28,11 @@
+ #include "libavutil/hwcontext.h"
+ #include "libavutil/hwcontext_d3d11va.h"
+ 
++#include "libavutil/imgutils.h"
++#include "libavutil/time.h"
++
+ #include "filters.h"
++#include "formats.h"
+ #include "scale_eval.h"
+ #include "video.h"
+ 
+@@ -56,6 +60,14 @@ typedef struct ScaleD3D11Context {
+     int inputWidth, inputHeight;
+     DXGI_FORMAT input_format;
+     DXGI_FORMAT output_format;
++
++    ///< Boya: entrega en memoria normal sin parar a esperar a la grafica (con una imagen de margen si llegan seguidas)
++    int download;
++    ID3D11Texture2D *staging[2];
++    AVFrame *pending;          ///< datos (pts, color) de la imagen que aun esta en staging[pending_idx]
++    int pending_idx, next_idx;
++    int64_t last_in, stat_at, t_blt, t_map, t_copy;
++    int stat_n;
+ } ScaleD3D11Context;
+ 
+ static av_cold int scale_d3d11_init(AVFilterContext *ctx) {
+@@ -64,6 +76,13 @@ static av_cold int scale_d3d11_init(AVFilterContext *ctx) {
+ }
+ 
+ static void release_d3d11_resources(ScaleD3D11Context *s) {
++    for (int i = 0; i < 2; i++)
++        if (s->staging[i]) {
++            s->staging[i]->lpVtbl->Release(s->staging[i]);
++            s->staging[i] = NULL;
++        }
++    av_frame_free(&s->pending);
++
+     if (s->outputView) {
+         s->outputView->lpVtbl->Release(s->outputView);
+         s->outputView = NULL;
+@@ -144,6 +163,77 @@ static int scale_d3d11_configure_processor(ScaleD3D11Context *s, AVFilterContext
+     return 0;
+ }
+ 
++/* Boya: manda la copia a memoria legible por el procesador; no espera a que termine */
++static int boya_submit(AVFilterContext *ctx, const AVFrame *tex)
++{
++    ScaleD3D11Context *s = ctx->priv;
++    int i = s->next_idx;
++
++    if (!s->staging[i]) {
++        D3D11_TEXTURE2D_DESC d = {
++            .Width = s->width, .Height = s->height, .MipLevels = 1, .ArraySize = 1,
++            .Format = s->output_format, .SampleDesc = { .Count = 1 },
++            .Usage = D3D11_USAGE_STAGING, .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
++        };
++        HRESULT hr = s->device->lpVtbl->CreateTexture2D(s->device, &d, NULL, &s->staging[i]);
++        if (FAILED(hr)) {
++            av_log(ctx, AV_LOG_ERROR, "Failed to create staging texture: HRESULT 0x%lX\n", hr);
++            return AVERROR_EXTERNAL;
++        }
++    }
++    s->context->lpVtbl->CopySubresourceRegion(s->context, (ID3D11Resource *)s->staging[i], 0, 0, 0, 0,
++                                              (ID3D11Resource *)tex->data[0], (UINT)(intptr_t)tex->data[1], NULL);
++    s->context->lpVtbl->Flush(s->context);
++    s->pending = av_frame_alloc();
++    if (!s->pending)
++        return AVERROR(ENOMEM);
++    s->pending_idx = i;
++    s->next_idx = !i;
++    return av_frame_copy_props(s->pending, tex);
++}
++
++/* Boya: recoge la imagen pendiente y la entrega */
++static int boya_deliver(AVFilterContext *ctx)
++{
++    ScaleD3D11Context *s = ctx->priv;
++    AVFilterLink *outlink = ctx->outputs[0];
++    ID3D11Resource *tex = (ID3D11Resource *)s->staging[s->pending_idx];
++    AVFrame *props = s->pending, *out;
++    D3D11_MAPPED_SUBRESOURCE map;
++    int64_t t0 = av_gettime_relative(), t1;
++    HRESULT hr;
++    int ret;
++
++    if (!props)
++        return 0;
++    s->pending = NULL;
++    hr = s->context->lpVtbl->Map(s->context, tex, 0, D3D11_MAP_READ, 0, &map);
++    if (FAILED(hr)) {
++        av_log(ctx, AV_LOG_ERROR, "Failed to map staging texture: HRESULT 0x%lX\n", hr);
++        av_frame_free(&props);
++        return AVERROR_EXTERNAL;
++    }
++    t1 = av_gettime_relative();
++    s->t_map += t1 - t0;
++    out = ff_get_video_buffer(outlink, s->width, s->height);
++    ret = out ? av_frame_copy_props(out, props) : AVERROR(ENOMEM);
++    av_frame_free(&props);
++    if (ret >= 0) {
++        int bpc = s->format == AV_PIX_FMT_P010 ? 2 : 1;
++        av_image_copy_plane(out->data[0], out->linesize[0], map.pData, map.RowPitch, s->width * bpc, s->height);
++        av_image_copy_plane(out->data[1], out->linesize[1], (uint8_t *)map.pData + (size_t)map.RowPitch * s->height,
++                            map.RowPitch, s->width * bpc, s->height / 2);
++    }
++    s->context->lpVtbl->Unmap(s->context, tex, 0);
++    s->t_copy += av_gettime_relative() - t1;
++    s->stat_n++;
++    if (ret < 0) {
++        av_frame_free(&out);
++        return ret;
++    }
++    return ff_filter_frame(outlink, out);
++}
++
+ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+ {
+     AVFilterContext *ctx = inlink->dst;
+@@ -154,6 +244,7 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+     AVFrame *out = NULL;
+     int ret = 0;
+     HRESULT hr;
++    int64_t t_in = av_gettime_relative();
+ 
+     ///< Validate input frame
+     if (!in) {
+@@ -222,7 +313,7 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
      int subIdx = (int)(intptr_t)in->data[1];
  
      D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC inputViewDesc = {
@@ -11,7 +197,7 @@ index 093705c..61e074f 100644
          .ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D,
          .Texture2D.ArraySlice = subIdx
      };
-@@ -265,6 +265,16 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+@@ -265,6 +356,16 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
          goto fail;
      }
  
@@ -28,7 +214,7 @@ index 093705c..61e074f 100644
      ///< Process the frame
      hr = videoContext->lpVtbl->VideoProcessorBlt(videoContext, s->processor, s->outputView, 0, 1, &stream);
      if (FAILED(hr)) {
-@@ -280,6 +290,10 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+@@ -280,6 +381,10 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
          goto fail;
      }
  
@@ -39,11 +225,85 @@ index 093705c..61e074f 100644
      out->data[0] = (uint8_t *)output_texture;
      out->data[1] = (uint8_t *)(intptr_t)0;
      out->width = s->width;
+@@ -295,6 +400,28 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+     }
+     av_frame_free(&in);
+ 
++    if (s->download) {
++        int64_t now = av_gettime_relative();
++        int seguidas = now - s->last_in < 18000;
++        s->t_blt += now - t_in;
++        s->last_in = now;
++        ret = boya_deliver(ctx);                 /* la anterior: la grafica ya ha tenido tiempo de terminarla */
++        if (ret >= 0)
++            ret = boya_submit(ctx, out);
++        av_frame_free(&out);
++        if (ret >= 0 && !seguidas)
++            ret = boya_deliver(ctx);             /* si van espaciadas, no se retrasa ninguna */
++        if (now - s->stat_at > 2000000) {
++            if (s->stat_at && s->stat_n)
++                av_log(ctx, AV_LOG_INFO, "boya-t gpu blt=%.1f map=%.1f copy=%.1f\n",
++                       s->t_blt / 1e3 / s->stat_n, s->t_map / 1e3 / s->stat_n, s->t_copy / 1e3 / s->stat_n);
++            s->stat_at = now;
++            s->t_blt = s->t_map = s->t_copy = 0;
++            s->stat_n = 0;
++        }
++        return ret;
++    }
++
+     ///< Forward the frame
+     return ff_filter_frame(outlink, out);
+ 
+@@ -387,6 +514,9 @@ static int scale_d3d11_config_props(AVFilterLink *outlink)
+         return ret;
+     }
+ 
++    if (s->download)
++        return 0;
++
+     ///< Propagate hw_frames_ctx to output
+     outl->hw_frames_ctx = av_buffer_ref(s->hw_frames_ctx_out);
+     if (!outl->hw_frames_ctx)
+@@ -412,6 +542,17 @@ static av_cold void scale_d3d11_uninit(AVFilterContext *ctx) {
+     av_freep(&s->h_expr);
+ }
+ 
++static int scale_d3d11_query_formats(const AVFilterContext *ctx, AVFilterFormatsConfig **cfg_in, AVFilterFormatsConfig **cfg_out)
++{
++    const ScaleD3D11Context *s = ctx->priv;
++    const enum AVPixelFormat in_fmts[] = { AV_PIX_FMT_D3D11, AV_PIX_FMT_NONE };
++    const enum AVPixelFormat out_fmts[] = { s->download ? s->format : AV_PIX_FMT_D3D11, AV_PIX_FMT_NONE };
++    int ret = ff_formats_ref(ff_make_pixel_format_list(in_fmts), &cfg_in[0]->formats);
++    if (ret < 0)
++        return ret;
++    return ff_formats_ref(ff_make_pixel_format_list(out_fmts), &cfg_out[0]->formats);
++}
++
+ static const AVFilterPad scale_d3d11_inputs[] = {
+     {
+         .name         = "default",
+@@ -435,6 +576,7 @@ static const AVOption scale_d3d11_options[] = {
+     { "width",  "Output video width",  OFFSET(w_expr), AV_OPT_TYPE_STRING, {.str = "iw"}, .flags = FLAGS },
+     { "height", "Output video height", OFFSET(h_expr), AV_OPT_TYPE_STRING, {.str = "ih"}, .flags = FLAGS },
+     { "format", "Output video pixel format", OFFSET(format), AV_OPT_TYPE_PIXEL_FMT, { .i64 = AV_PIX_FMT_NONE }, INT_MIN, INT_MAX, .flags=FLAGS },
++    { "download", "Boya: output software frames without stalling on the GPU", OFFSET(download), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, .flags=FLAGS },
+     { NULL }
+ };
+ 
+@@ -449,7 +591,7 @@ const FFFilter ff_vf_scale_d3d11 = {
+     .uninit           = scale_d3d11_uninit,
+     FILTER_INPUTS(scale_d3d11_inputs),
+     FILTER_OUTPUTS(scale_d3d11_outputs),
+-    FILTER_SINGLE_PIXFMT(AV_PIX_FMT_D3D11),
++    FILTER_QUERY_FUNC2(scale_d3d11_query_formats),
+     .p.flags          = AVFILTER_FLAG_HWDEVICE,
+     .flags_internal   = FF_FILTER_FLAG_HWFRAME_AWARE,
+ };
 diff --git a/libavfilter/vsrc_ddagrab.c b/libavfilter/vsrc_ddagrab.c
-index e035ac9..2feff09 100644
+index e035ac9..369b1ae 100644
 --- a/libavfilter/vsrc_ddagrab.c
 +++ b/libavfilter/vsrc_ddagrab.c
-@@ -104,6 +104,10 @@ typedef struct DdagrabContext {
+@@ -104,6 +104,14 @@ typedef struct DdagrabContext {
      int        allow_fallback;
      int        force_fmt;
      int        dup_frames;
@@ -51,10 +311,14 @@ index e035ac9..2feff09 100644
 +    int        mon_y;
 +    int        idle_ms;
 +    HANDLE     timer;
++    int64_t    last_out;       /* Boya: para saber si las imagenes llegan seguidas */
++    int        flush;
++    int64_t    stat_at, t_acq, t_down;
++    int        stat_n, stat_pres;
  } DdagrabContext;
  
  #define OFFSET(x) offsetof(DdagrabContext, x)
-@@ -129,6 +133,10 @@ static const AVOption ddagrab_options[] = {
+@@ -129,6 +137,10 @@ static const AVOption ddagrab_options[] = {
                                                     OFFSET(force_fmt),  AV_OPT_TYPE_BOOL,       { .i64 = 0    },       0,       1, FLAGS },
      { "dup_frames", "duplicate frames to maintain framerate",
                                                     OFFSET(dup_frames), AV_OPT_TYPE_BOOL,       { .i64 = 1    },       0,       1, FLAGS },
@@ -65,7 +329,7 @@ index e035ac9..2feff09 100644
      { NULL }
  };
  
-@@ -164,11 +172,97 @@ static av_cold void ddagrab_uninit(AVFilterContext *avctx)
+@@ -164,11 +176,97 @@ static av_cold void ddagrab_uninit(AVFilterContext *avctx)
      release_resource(&dda->mouse_xor_resource_view);
      release_resource(&dda->mouse_xor_texture);
  
@@ -163,7 +427,7 @@ index e035ac9..2feff09 100644
  static av_cold int init_dxgi_dda(AVFilterContext *avctx)
  {
      DdagrabContext *dda = avctx->priv;
-@@ -192,6 +286,7 @@ static av_cold int init_dxgi_dda(AVFilterContext *avctx)
+@@ -192,6 +290,7 @@ static av_cold int init_dxgi_dda(AVFilterContext *avctx)
          return AVERROR_EXTERNAL;
      }
  
@@ -171,7 +435,15 @@ index e035ac9..2feff09 100644
      hr = IDXGIDevice_GetParent(dxgi_device, &IID_IDXGIAdapter, (void**)&dxgi_adapter);
      IDXGIDevice_Release(dxgi_device);
      dxgi_device = NULL;
-@@ -875,7 +970,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
+@@ -710,6 +809,7 @@ static int next_frame_internal(AVFilterContext *avctx, ID3D11Texture2D **desktop
+             goto error;
+     }
+ 
++    dda->stat_pres += frame_info.AccumulatedFrames;
+     if (!frame_info.LastPresentTime.QuadPart || !frame_info.AccumulatedFrames) {
+         if (need_frame) {
+             ret = AVERROR(EAGAIN);
+@@ -875,7 +975,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
  
          av_log(avctx, AV_LOG_VERBOSE, "Using provided hw_device_ctx\n");
      } else {
@@ -189,7 +461,7 @@ index e035ac9..2feff09 100644
          if (ret < 0) {
              av_log(avctx, AV_LOG_ERROR, "Failed to create D3D11VA device.\n");
              return ret;
-@@ -1118,7 +1222,7 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+@@ -1118,7 +1227,7 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
              }
              break;
          }
@@ -198,7 +470,7 @@ index e035ac9..2feff09 100644
      }
  
      if (!dda->first_pts)
-@@ -1126,9 +1230,13 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+@@ -1126,9 +1235,14 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
      now -= dda->first_pts;
  
      if (!dda->probed_texture) {
@@ -207,9 +479,37 @@ index e035ac9..2feff09 100644
              ret = next_frame_internal(avctx, &cur_texture, 0);
 -        } while (ret == AVERROR(EAGAIN) && !dda->dup_frames);
 +        } while (ret == AVERROR(EAGAIN) && !dda->dup_frames &&
-+                 (!dda->idle_ms || av_gettime_relative() - wait_from < dda->idle_ms * INT64_C(1000)));
++                 (!dda->idle_ms || av_gettime_relative() - wait_from < (dda->flush ? 25 : dda->idle_ms) * INT64_C(1000)));
++        dda->t_acq += av_gettime_relative() - wait_from;
 +        if (ret == AVERROR(EAGAIN))
 +            now = av_gettime_relative() - dda->first_pts;
      } else {
          cur_texture = dda->probed_texture;
          dda->probed_texture = NULL;
+@@ -1232,7 +1346,25 @@ frame_done:
+     frame->pts = now;
+     dda->time_frame = time_frame;
+ 
+-    return ff_filter_frame(outlink, frame);
++    {
++        int64_t t = av_gettime_relative();
++        /* tras una racha, una repeticion a los 25 ms saca la ultima imagen que el siguiente filtro guarda */
++        dda->flush = dda->idle_ms && t - dda->last_out < 22000;
++        dda->last_out = t;
++        ret = ff_filter_frame(outlink, frame);
++        dda->t_down += av_gettime_relative() - t;
++        dda->stat_n++;
++        if (t - dda->stat_at > 2000000) {
++            if (dda->stat_at)
++                av_log(avctx, AV_LOG_INFO, "boya-t cap out=%.0f pres=%.0f acq=%.1f down=%.1f\n",
++                       dda->stat_n * 1e6 / (t - dda->stat_at), dda->stat_pres * 1e6 / (t - dda->stat_at),
++                       dda->t_acq / 1e3 / dda->stat_n, dda->t_down / 1e3 / dda->stat_n);
++            dda->stat_at = t;
++            dda->t_acq = dda->t_down = 0;
++            dda->stat_n = dda->stat_pres = 0;
++        }
++        return ret;
++    }
+ 
+ fail:
+     if (frame)

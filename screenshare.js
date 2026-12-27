@@ -214,7 +214,7 @@ class ScreenShare {
   stats() {
     if (this.state !== 'ok') return null;
     const now = Date.now(), span = Math.max(1000, Math.min(3000, now - this.since)), r = this.sent.filter(x => now - x[0] <= span);
-    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy, ph: this.phone && now - this.phone.t < 7000 ? { fps: this.phone.fps, lat: this.phone.lat, drop: this.phone.drop } : null,
+    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy, times: this.enc && this.fast ? this.fast.times : null, ph: this.phone && now - this.phone.t < 7000 ? { fps: this.phone.fps, lat: this.phone.lat, drop: this.phone.drop } : null,
       fps: Math.round(r.length * 1000 / span), mbps: Math.round(r.reduce((a, x) => a + x[1], 0) * 8 / span / 100) / 10 };
   }
 
