@@ -171,6 +171,7 @@ function dockCfg() {
   const s = settings();
   return { look: s.look, theme: s.theme, customBg: s.customBg, customText: s.customText, accent: s.accent, hue: s.hue, glass: s.glass, shape: s.shape, anim: s.anim, dock: s.dock, dockSize: s.dockSize, dockPreview: s.dockPreview, accentRgb: s.accent === 'auto' ? coverAccent : '', lang: s.lang };
 }
+let coverRaw = null, coverJpg = null;  // portada de lo que suena: la original y la reducida para el widget del móvil
 let coverAccent = '';               // color de la portada (acento «Auto»), para que el dock lo siga
 let dockTimer = null, dockTick = 0;
 function startDockTimer() {
@@ -1268,7 +1269,7 @@ app.whenReady().then(() => {
   applyAutostart(cfg.autostart);
 
   bridge.on('media', m => { lastMedia = m; send('media', m); });
-  bridge.on('thumb', m => send('thumb', m));
+  bridge.on('thumb', m => { coverRaw = m && typeof m.data === 'string' && m.data.length < 12e6 ? { key: String(m.key || ''), data: m.data } : null; coverJpg = null; send('thumb', m); });
   bridge.on('audio', m => send('audio', m));
   bridge.on('devices', m => send('devices', m));
   bridge.on('bright', m => send('bright', m));
@@ -1393,6 +1394,19 @@ app.whenReady().then(() => {
     }
     return { done: true };
   };
+  // Portada para el widget del móvil: 400 px en JPG. Solo se manda si la pide y no la tiene ya.
+  const cover = () => {
+    if (!lastMedia || !lastMedia.has || !coverRaw || coverRaw.key !== lastMedia.key) return null;
+    if (!coverJpg) {
+      coverJpg = { k: crypto.createHash('sha1').update(coverRaw.data).digest('hex').slice(0, 12), d: '' };
+      try {
+        const img = nativeImage.createFromBuffer(Buffer.from(coverRaw.data, 'base64'));
+        if (!img.isEmpty()) { const z = img.getSize(), big = z.width >= z.height ? { width: 400 } : { height: 400 }; coverJpg.d = (Math.max(z.width, z.height) > 400 ? img.resize({ ...big, quality: 'good' }) : img).toJPEG(82).toString('base64'); }
+      } catch { coverJpg.d = ''; }
+      if (coverJpg.d.length > 200000) coverJpg.d = '';
+    }
+    return coverJpg.d ? coverJpg : null;
+  };
   link.actHandler = msg => {
     if (settings().remoteAct === false) return { disabled: true };
     if (msg.type === 'act') {
@@ -1410,6 +1424,7 @@ app.whenReady().then(() => {
       }
     }
     const st = actState();
+    if (typeof msg.art === 'string') { const c = cover(); st.state.artKey = c ? c.k : ''; if (c && c.k !== msg.art) st.art = c.d; }
     if (msg.sys === true) {
       wantSys();
       const total = os.totalmem(), free = os.freemem(), fresh = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;

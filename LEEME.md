@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.41.0 — la portada, en los widgets del móvil (con Boya Móvil 1.21)
+- Cuando el widget de música del móvil lo pide, Boya le manda la portada de lo que suena, reducida a 400 px. Va por el enlace cifrado de siempre, solo si cambia, y se corta con el mismo interruptor que «Dejar que el móvil controle el PC».
+
 ## 0.40.0 — controlar el PC desde el móvil (con Boya Móvil 1.19)
 - Mientras ves la pantalla del PC en el móvil puedes usar el ratón y el teclado. Está **apagado de serie**: se enciende en el PC, en Ajustes → Boya Móvil → «Usar el ratón y el teclado desde el móvil».
 - El PC pregunta **cada vez**: «Ver y controlar», «Solo ver» o «Rechazar». «Ver y controlar» tarda 3 segundos en poder pulsarse, y cada permiso vale para una sola conexión. No hay modo desatendido.
