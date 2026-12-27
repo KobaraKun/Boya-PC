@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.41.1 — portada más nítida en los widgets del móvil
+- La portada se amplía con mejor calidad y se comprime una sola vez con menos pérdida. Si Windows solo da una imagen pequeña, seguirá sin verse perfecta.
+
 ## 0.41.0 — la portada, en los widgets del móvil (con Boya Móvil 1.21)
 - Cuando el widget de música del móvil lo pide, Boya le manda la portada de lo que suena, reducida a 400 px. Va por el enlace cifrado de siempre, solo si cambia, y se corta con el mismo interruptor que «Dejar que el móvil controle el PC».
 

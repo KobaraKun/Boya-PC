@@ -1394,14 +1394,14 @@ app.whenReady().then(() => {
     }
     return { done: true };
   };
-  // Portada para el widget del móvil: 400 px en JPG. Solo se manda si la pide y no la tiene ya.
+  // Portada para el widget del móvil: 520 px en JPG. Solo se manda si la pide y no la tiene ya. Windows suele dar imágenes pequeñas: se amplían aquí, que se nota menos que en el móvil.
   const cover = () => {
     if (!lastMedia || !lastMedia.has || !coverRaw || coverRaw.key !== lastMedia.key) return null;
     if (!coverJpg) {
-      coverJpg = { k: crypto.createHash('sha1').update(coverRaw.data).digest('hex').slice(0, 12), d: '' };
+      coverJpg = { k: crypto.createHash('sha1').update('520|' + coverRaw.data).digest('hex').slice(0, 12), d: '' };
       try {
         const img = nativeImage.createFromBuffer(Buffer.from(coverRaw.data, 'base64'));
-        if (!img.isEmpty()) { const z = img.getSize(), big = z.width >= z.height ? { width: 400 } : { height: 400 }; coverJpg.d = (Math.max(z.width, z.height) > 400 ? img.resize({ ...big, quality: 'good' }) : img).toJPEG(82).toString('base64'); }
+        if (!img.isEmpty()) { const z = img.getSize(), side = z.width <= z.height ? { width: 520 } : { height: 520 }; const o = img.resize({ ...side, quality: 'best' }); for (const q of [90, 75, 55]) { coverJpg.d = o.toJPEG(q).toString('base64'); if (coverJpg.d.length <= 200000) break; } }
       } catch { coverJpg.d = ''; }
       if (coverJpg.d.length > 200000) coverJpg.d = '';
     }
