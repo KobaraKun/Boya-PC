@@ -21,7 +21,7 @@ $names = Get-AdapterNames
 while ($true) {
   $o = [ordered]@{ type = 'enc'; name = $null; util = $null }
   $ids = @{}
-  foreach ($x in (Get-Process -Name $Proc)) { $ids[[string]$x.Id] = $true }
+  foreach ($x in (Get-Process -Name ($Proc -split ','))) { $ids[[string]$x.Id] = $true }
   $u = @{}
   $r = Get-Counter -Counter '\GPU Engine(*)\Utilization Percentage'
   if ($r) {

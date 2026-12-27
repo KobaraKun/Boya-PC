@@ -6,6 +6,13 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.36.0 — capturador rápido: más de 24 FPS y codificar con la NVIDIA
+- Compartir pantalla usa un capturador propio (`bin/boya-captura.exe`, 2 MB, FFmpeg reducido) en vez del de Chromium, que solo dedica la mitad del tiempo a capturar y se quedaba en unos 24 FPS.
+- Pide la **NVIDIA** directamente; si no hay o falla, la **AMD**; y si tampoco, vuelve solo al método de antes y la pestaña Móvil dice por qué. Con la pantalla girada se usa el método de antes.
+- El ajuste pasa a ser «Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene» y ya no hace falta reiniciar. Se quita el truco de las versiones 0.33–0.35 que ponía toda la isla en la gráfica dedicada: gastaba más batería y no servía para esto.
+- El máximo de FPS es la frecuencia de la pantalla. Si aparece un aviso de Windows de administrador o se bloquea el PC, la imagen se congela y vuelve sola (hasta 1 minuto).
+- El programa no está firmado, como Boya: algún antivirus puede avisar. Código y licencia en `captura/`.
+
 ## 0.35.0 — aviso en la isla mientras compartes la pantalla
 - La isla enseña un punto rojo y «Compartiendo pantalla» mientras el móvil la está viendo (con música, solo el punto). Se ve aunque tengas la isla oculta en reposo.
 - En la pestaña **Móvil**: botón «Dejar de compartir», qué gráfica codifica el vídeo y su carga, FPS reales y pedidos, resolución y Mbps. Con la pantalla quieta los FPS bajan a 1: es normal, no hay nada nuevo que mandar.

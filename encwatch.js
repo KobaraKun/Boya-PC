@@ -17,7 +17,7 @@ class EncWatcher {
     if (this.proc || process.platform !== 'win32') return;
     const script = path.join(__dirname, 'ps', 'enc.ps1').replace('app.asar', 'app.asar.unpacked');
     let p;
-    try { p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Proc', path.basename(process.execPath, '.exe')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); }
+    try { p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Proc', path.basename(process.execPath, '.exe') + ',boya-captura'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); }
     catch { return; }
     this.proc = p;
     readline.createInterface({ input: p.stdout }).on('line', l => {

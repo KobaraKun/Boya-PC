@@ -1,6 +1,7 @@
 // Compartir la pantalla del PC con el móvil (solo ver). Una ventana oculta captura y codifica (H.264 con WebCodecs);
 // aquí se guardan los últimos fotogramas y el móvil los va pidiendo por el enlace cifrado (scr-start / scr-pull / scr-stop).
 const path = require('path');
+const { performance } = require('perf_hooks');
 
 const PROFILES = { low: { w: 960, fps: 20, bitrate: 1500000 }, mid: { w: 1280, fps: 30, bitrate: 4000000 }, high: { w: 1920, fps: 30, bitrate: 8000000 } };
 const SID_RE = /^[A-Za-z0-9]{8,32}$/;
@@ -39,6 +40,7 @@ class ScreenShare {
   constructor(d) {
     this.d = d; this.ring = new FrameRing(); this.sid = ''; this.state = 'idle'; this.win = null; this.cfg = null; this.err = '';
     this.lastPull = 0; this.timer = null; this.askAbort = null; this.startTimer = null; this.gen = 0;
+    this.fast = d.fast || null; this.enc = ''; this.slowWhy = '';
     this.sent = []; this.hw = ''; this.since = 0; this.peer = ''; this.monName = '';
     const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
     d.ipcMain.on('cap-cfg', (e, m) => {
@@ -50,17 +52,18 @@ class ScreenShare {
     });
     d.ipcMain.on('cap-chunk', (e, m) => {
       if (!own(e) || this.state !== 'ok' || !m || !(m.d instanceof Uint8Array) || m.d.length === 0 || m.d.length > 1.5 * 1024 * 1024) return;
-      this.ring.push(m.k === true, Number.isFinite(m.ts) ? m.ts : 0, Buffer.from(m.d));
-      this.sent.push([Date.now(), m.d.length]); if (this.sent.length > 600) this.sent.shift();
+      this._frame(m.k === true, Number.isFinite(m.ts) ? m.ts : 0, Buffer.from(m.d));
     });
     d.ipcMain.on('cap-err', (e, msg) => { if (own(e)) this._fail(String(msg || 'error').slice(0, 120)); });
   }
+
+  _frame(key, ts, buf) { this.ring.push(key, ts, buf); this.sent.push([Date.now(), buf.length]); if (this.sent.length > 600) this.sent.shift(); }
 
   async screens() {
     const ds = this.d.screen.getAllDisplays(), prim = this.d.screen.getPrimaryDisplay().id;
     return ds.slice(0, 8).map((x, i) => {
       const w = Math.round(x.size.width * x.scaleFactor), h = Math.round(x.size.height * x.scaleFactor);
-      return { i, id: String(x.id), n: `Pantalla ${i + 1}${x.id === prim ? ' (principal)' : ''}`, w, h };
+      return { i, id: String(x.id), rot: x.rotation || 0, rect: this.d.physRect ? this.d.physRect(x) : null, n: `Pantalla ${i + 1}${x.id === prim ? ' (principal)' : ''}`, w, h };
     });
   }
 
@@ -110,9 +113,23 @@ class ScreenShare {
       clearTimeout(timer);
       if (gen !== this.gen || this.state !== 'asking') return;
       if (!ok) { this.state = 'deny'; this.err = 'deny'; return; }
-      this._launch(mon, w, h, p);
+      this.enc = ''; this.slowWhy = ''; this.state = 'starting';
+      this.timer = setInterval(() => { if (this.state === 'ok' && Date.now() - this.lastPull > IDLE_MS) this.stop('El móvil dejó de responder'); }, 2000);
+      if (this.fast && mon.rect && !mon.rot && this.fast.available()) this._launchFast(mon, w, h, p);
+      else { this.slowWhy = !this.fast ? '' : mon.rot ? 'pantalla girada' : 'falta boya-captura.exe'; this._launch(mon, w, h, p); }
     });
     return { state: 'wait' };
+  }
+
+  /** Capturador rápido (NVENC/AMF). Si no arranca de ninguna forma, se sigue con el de Chromium. */
+  _launchFast(mon, w, h, p) {
+    const gen = this.gen, mine = () => gen === this.gen;
+    this.fast.start({ x: mon.rect.x, y: mon.rect.y, w, h, fps: p.fps, bitrate: p.bitrate, nvidiaFirst: this.d.nvidiaFirst ? this.d.nvidiaFirst() : true }, {
+      start: i => { if (!mine()) return; this.enc = i.enc; this.hw = 'hw'; this.cfg = { codec: 'h264', w, h }; this.state = 'ok'; this.lastPull = this.since = Date.now(); this.sent = []; this.d.active(true); },
+      frame: (key, buf) => { if (mine() && this.state === 'ok' && buf.length <= 1.5 * 1024 * 1024) this._frame(key, Math.round(performance.now() * 1000), buf); },
+      fail: why => { if (!mine()) return; this.slowWhy = why; this._launch(mon, w, h, p); },
+      lost: why => { if (mine()) { console.error('[captura] perdida:', why); this.stop('No se pudo seguir capturando la pantalla'); } }
+    });
   }
 
   _status() {
@@ -142,7 +159,6 @@ class ScreenShare {
       win.webContents.on('render-process-gone', () => this._fail('Se cerró la captura'));
       win.webContents.once('did-finish-load', () => { if (!win.isDestroyed()) win.webContents.send('cap-start', { sourceId: src.id, w, h, fps: p.fps, bitrate: p.bitrate }); });
       this.startTimer = setTimeout(() => this._fail('La captura no arrancó'), START_MS);
-      this.timer = setInterval(() => { if (this.state === 'ok' && Date.now() - this.lastPull > IDLE_MS) this.stop('El móvil dejó de responder'); }, 2000);
       await win.loadFile(path.join(__dirname, 'renderer', 'capture.html'));
     } catch (e) { if (gen === this.gen) this._fail('No se pudo iniciar la captura'); }
   }
@@ -156,6 +172,7 @@ class ScreenShare {
     this.gen++;
     clearInterval(this.timer); clearTimeout(this.startTimer); this.timer = null;
     if (this.askAbort) { try { this.askAbort.abort(); } catch {} this.askAbort = null; }
+    if (this.fast) this.fast.stop();
     const w = this.win; this.win = null;
     if (w && !w.isDestroyed()) { try { w.webContents.send('cap-stop'); } catch {} setTimeout(() => { try { if (!w.isDestroyed()) w.destroy(); } catch {} }, 400); }
     this.ring.clear(); this.state = 'idle'; this.sid = ''; this.cfg = null;
@@ -166,7 +183,7 @@ class ScreenShare {
   stats() {
     if (this.state !== 'ok') return null;
     const now = Date.now(), span = Math.max(1000, Math.min(3000, now - this.since)), r = this.sent.filter(x => now - x[0] <= span);
-    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw,
+    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy,
       fps: Math.round(r.length * 1000 / span), mbps: Math.round(r.reduce((a, x) => a + x[1], 0) * 8 / span / 100) / 10 };
   }
 

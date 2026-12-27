@@ -1,0 +1,159 @@
+diff --git a/libavfilter/vf_scale_d3d11.c b/libavfilter/vf_scale_d3d11.c
+index 093705c..61e074f 100644
+--- a/libavfilter/vf_scale_d3d11.c
++++ b/libavfilter/vf_scale_d3d11.c
+@@ -222,7 +222,7 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+     int subIdx = (int)(intptr_t)in->data[1];
+ 
+     D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC inputViewDesc = {
+-        .FourCC = s->input_format,
++        .FourCC = 0,
+         .ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D,
+         .Texture2D.ArraySlice = subIdx
+     };
+@@ -265,6 +265,16 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+         goto fail;
+     }
+ 
++    /* Boya: RGB completo -> BT.709 limitado, para que el movil vea los mismos colores */
++    {
++        D3D11_VIDEO_PROCESSOR_COLOR_SPACE in_cs = { 0 }, out_cs = { 0 };
++        out_cs.YCbCr_Matrix  = 1;
++        out_cs.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;
++        videoContext->lpVtbl->VideoProcessorSetStreamColorSpace(videoContext, s->processor, 0, &in_cs);
++        videoContext->lpVtbl->VideoProcessorSetOutputColorSpace(videoContext, s->processor, &out_cs);
++        videoContext->lpVtbl->VideoProcessorSetStreamAutoProcessingMode(videoContext, s->processor, 0, FALSE);
++    }
++
+     ///< Process the frame
+     hr = videoContext->lpVtbl->VideoProcessorBlt(videoContext, s->processor, s->outputView, 0, 1, &stream);
+     if (FAILED(hr)) {
+@@ -280,6 +290,10 @@ static int scale_d3d11_filter_frame(AVFilterLink *inlink, AVFrame *in)
+         goto fail;
+     }
+ 
++    out->color_range = AVCOL_RANGE_MPEG;
++    out->colorspace  = AVCOL_SPC_BT709;
++    out->color_primaries = AVCOL_PRI_BT709;
++    out->color_trc   = AVCOL_TRC_BT709;
+     out->data[0] = (uint8_t *)output_texture;
+     out->data[1] = (uint8_t *)(intptr_t)0;
+     out->width = s->width;
+diff --git a/libavfilter/vsrc_ddagrab.c b/libavfilter/vsrc_ddagrab.c
+index e035ac9..3763f5e 100644
+--- a/libavfilter/vsrc_ddagrab.c
++++ b/libavfilter/vsrc_ddagrab.c
+@@ -104,6 +104,9 @@ typedef struct DdagrabContext {
+     int        allow_fallback;
+     int        force_fmt;
+     int        dup_frames;
++    int        mon_x;
++    int        mon_y;
++    int        idle_ms;
+ } DdagrabContext;
+ 
+ #define OFFSET(x) offsetof(DdagrabContext, x)
+@@ -129,6 +132,10 @@ static const AVOption ddagrab_options[] = {
+                                                    OFFSET(force_fmt),  AV_OPT_TYPE_BOOL,       { .i64 = 0    },       0,       1, FLAGS },
+     { "dup_frames", "duplicate frames to maintain framerate",
+                                                    OFFSET(dup_frames), AV_OPT_TYPE_BOOL,       { .i64 = 1    },       0,       1, FLAGS },
++    /* Boya */
++    { "mon_x", "desktop x (physical pixels) of the monitor to capture, on any adapter", OFFSET(mon_x), AV_OPT_TYPE_INT, { .i64 = INT_MIN }, INT_MIN, INT_MAX, FLAGS },
++    { "mon_y", "desktop y (physical pixels) of the monitor to capture, on any adapter", OFFSET(mon_y), AV_OPT_TYPE_INT, { .i64 = INT_MIN }, INT_MIN, INT_MAX, FLAGS },
++    { "idle_ms", "with dup_frames=0, repeat the last frame if nothing changes for this long", OFFSET(idle_ms), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, INT_MAX, FLAGS },
+     { NULL }
+ };
+ 
+@@ -169,6 +176,59 @@ static av_cold void ddagrab_uninit(AVFilterContext *avctx)
+     av_buffer_unref(&dda->device_ref);
+ }
+ 
++/* Boya: busca en todas las graficas el monitor cuya esquina esta mas cerca de (mon_x, mon_y).
++ * En portatiles hibridos cada salida cuelga de una grafica distinta. Deja output_idx y devuelve el indice de la grafica. */
++static av_cold int find_monitor(AVFilterContext *avctx, int *adapter_idx)
++{
++    DdagrabContext *dda = avctx->priv;
++    typedef HRESULT (WINAPI *create_factory_t)(REFIID, void **);
++    typedef DPI_AWARENESS_CONTEXT (WINAPI *set_thread_dpi_t)(DPI_AWARENESS_CONTEXT);
++    HMODULE dxgi = LoadLibraryA("dxgi.dll"), user32 = LoadLibraryA("user32.dll");
++    create_factory_t create_factory = dxgi ? (create_factory_t)GetProcAddress(dxgi, "CreateDXGIFactory1") : NULL;
++    set_thread_dpi_t set_thread_dpi = user32 ? (set_thread_dpi_t)GetProcAddress(user32, "SetThreadDpiAwarenessContext") : NULL;
++    DPI_AWARENESS_CONTEXT prev = NULL;
++    IDXGIFactory1 *factory = NULL;
++    IDXGIAdapter *adapter = NULL;
++    int64_t best = INT64_MAX;
++
++    if (!create_factory)
++        return AVERROR_EXTERNAL;
++    if (set_thread_dpi)
++        prev = set_thread_dpi(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
++
++    if (SUCCEEDED(create_factory(&IID_IDXGIFactory1, (void **)&factory))) {
++        for (UINT a = 0; SUCCEEDED(IDXGIFactory1_EnumAdapters(factory, a, &adapter)); a++) {
++            DXGI_ADAPTER_DESC ad = { 0 };
++            IDXGIOutput *output = NULL;
++            IDXGIAdapter_GetDesc(adapter, &ad);
++            for (UINT o = 0; SUCCEEDED(IDXGIAdapter_EnumOutputs(adapter, o, &output)); o++) {
++                DXGI_OUTPUT_DESC d;
++                if (SUCCEEDED(IDXGIOutput_GetDesc(output, &d)) && d.AttachedToDesktop) {
++                    int64_t dist = FFABS((int64_t)d.DesktopCoordinates.left - dda->mon_x) +
++                                   FFABS((int64_t)d.DesktopCoordinates.top  - dda->mon_y);
++                    av_log(avctx, AV_LOG_INFO, "monitor %ld,%ld vendor 0x%x adapter %u output %u\n",
++                           d.DesktopCoordinates.left, d.DesktopCoordinates.top, ad.VendorId, a, o);
++                    if (dist < best) {
++                        best = dist;
++                        *adapter_idx = a;
++                        dda->output_idx = o;
++                    }
++                }
++                IDXGIOutput_Release(output);
++            }
++            IDXGIAdapter_Release(adapter);
++        }
++        IDXGIFactory1_Release(factory);
++    }
++    if (prev)
++        set_thread_dpi(prev);
++    if (best == INT64_MAX) {
++        av_log(avctx, AV_LOG_ERROR, "No monitor found\n");
++        return AVERROR_EXTERNAL;
++    }
++    return 0;
++}
++
+ static av_cold int init_dxgi_dda(AVFilterContext *avctx)
+ {
+     DdagrabContext *dda = avctx->priv;
+@@ -875,7 +935,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
+ 
+         av_log(avctx, AV_LOG_VERBOSE, "Using provided hw_device_ctx\n");
+     } else {
+-        ret = av_hwdevice_ctx_create(&dda->device_ref, AV_HWDEVICE_TYPE_D3D11VA, NULL, NULL, 0);
++        char dev_buf[16], *dev = NULL;
++        if (dda->mon_x != INT_MIN && dda->mon_y != INT_MIN) {
++            int adapter_idx = 0;
++            ret = find_monitor(avctx, &adapter_idx);
++            if (ret < 0)
++                return ret;
++            snprintf(dev_buf, sizeof(dev_buf), "%d", adapter_idx);
++            dev = dev_buf;
++        }
++        ret = av_hwdevice_ctx_create(&dda->device_ref, AV_HWDEVICE_TYPE_D3D11VA, dev, NULL, 0);
+         if (ret < 0) {
+             av_log(avctx, AV_LOG_ERROR, "Failed to create D3D11VA device.\n");
+             return ret;
+@@ -1126,9 +1195,13 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+     now -= dda->first_pts;
+ 
+     if (!dda->probed_texture) {
++        int64_t wait_from = av_gettime_relative();
+         do {
+             ret = next_frame_internal(avctx, &cur_texture, 0);
+-        } while (ret == AVERROR(EAGAIN) && !dda->dup_frames);
++        } while (ret == AVERROR(EAGAIN) && !dda->dup_frames &&
++                 (!dda->idle_ms || av_gettime_relative() - wait_from < dda->idle_ms * INT64_C(1000)));
++        if (ret == AVERROR(EAGAIN))
++            now = av_gettime_relative() - dda->first_pts;
+     } else {
+         cur_texture = dda->probed_texture;
+         dda->probed_texture = NULL;

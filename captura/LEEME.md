@@ -1,0 +1,7 @@
+# boya-captura.exe
+
+Es **FFmpeg n8.1.4** reducido a lo que usa Boya (capturar la pantalla y codificar H.264 con NVIDIA o AMD), con el parche `boya.patch`. Licencia **LGPL 2.1 o posterior** (texto en `bin/LICENCIA-boya-captura.txt`). Código original: https://github.com/FFmpeg/FFmpeg
+
+- Compilarlo: `captura/compilar.sh` en Ubuntu (deja el resultado en `bin/`). Puedes sustituir el .exe por el tuyo.
+- Qué cambia el parche: `ddagrab` busca el monitor por su posición en todas las gráficas (portátiles con dos) y repite el último fotograma si la pantalla lleva un rato quieta; `scale_d3d11` convierte los colores a BT.709.
+- SHA-256 del .exe incluido: `73ca29b16b51f7ce13b4848e3acab17d8f00264ce33a6ff9cb64efc34da42a69`

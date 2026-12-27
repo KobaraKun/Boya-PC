@@ -17,6 +17,7 @@ const { FileOffers } = require('./files');
 const { FileIn } = require('./filesin');
 const { ScreenShare } = require('./screenshare');
 const { EncWatcher } = require('./encwatch');
+const { FastCap } = require('./fastcap');
 
 let lastMedia = null; // última lectura de música (para el diagnóstico)
 const W = 760;
@@ -525,7 +526,6 @@ function applySettings(raw) {
   }
   writeCfg({ ...cur, ...patch });
   if (patch.screenShare === false) stopScreenShare('Has desactivado ver la pantalla del PC');
-  if (typeof patch.screenGpu === 'boolean' && patch.screenGpu !== (cur.screenGpu !== false)) { applyGpuPref(patch.screenGpu); send('toast', { title: 'Gráfica dedicada', text: 'Reinicia Boya (bandeja → Salir y vuelve a abrirla) para que se aplique', icon: '🎮', ms: 7000 }); }
   if (patch.keys) {
     const bad = registerShortcuts();
     if (bad.length) {
@@ -871,13 +871,10 @@ function queueFiles(paths) {
   return { ok: true };
 }
 // Entrada «Enviar a → Boya (móvil)» del Explorador (clic derecho en archivos). Solo en la versión instalada.
-// Gráfica dedicada (NVIDIA/AMD) en portátiles con dos: se pide a Chromium y a Windows (preferencia de gráficos por app) que usen la de alto rendimiento.
-// Hace falta reiniciar Boya para que se note. Con una sola gráfica no cambia nada.
-function applyGpuPref(on) {
+// Las versiones 0.33–0.35 pedían a Windows la gráfica dedicada para toda la isla (gastaba más y no servía para el vídeo). Se quita ese ajuste.
+function cleanGpuPref() {
   if (process.platform !== 'win32' || !app.isPackaged) return;
-  const key = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences';
-  if (on) execFile('reg.exe', ['add', key, '/v', process.execPath, '/t', 'REG_SZ', '/d', 'GpuPreference=2;', '/f'], { windowsHide: true, timeout: 8000 }, () => {});
-  else execFile('reg.exe', ['delete', key, '/v', process.execPath, '/f'], { windowsHide: true, timeout: 8000 }, () => {});
+  execFile('reg.exe', ['delete', 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences', '/v', process.execPath, '/f'], { windowsHide: true, timeout: 8000 }, () => {});
 }
 function applySendTo(on) {
   if (process.platform !== 'win32' || !app.isPackaged) return;
@@ -1242,11 +1239,10 @@ function registerIpcExtras() {
   });
 }
 
-if (process.platform === 'win32' && readCfg().screenGpu !== false) app.commandLine.appendSwitch('force_high_performance_gpu');
 app.on('web-contents-created', (_e, wc) => { wc.on('will-attach-webview', ev => ev.preventDefault()); });
 app.on('second-instance', (_e, argv) => { const ps = pathsFromArgv(argv); if (ps.length) queueFiles(ps); });
 app.whenReady().then(() => {
-  applySendTo(settings().sendToMenu); applyGpuPref(settings().screenGpu);
+  applySendTo(settings().sendToMenu); cleanGpuPref();
   if (pathsFromArgv(process.argv).length) setTimeout(() => send('toast', { title: 'Boya estaba cerrada', text: 'Ya está abierta: vuelve a enviar los archivos al móvil', icon: '📤', ms: 6000 }), 7000);
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -1339,6 +1335,8 @@ app.whenReady().then(() => {
   const screenShare = new ScreenShare({
     ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog,
     enabled: () => settings().screenShare !== false,
+    fast: new FastCap(), nvidiaFirst: () => settings().screenGpu !== false,
+    physRect: x => (process.platform === 'win32' ? screen.dipToScreenRect(null, x.bounds) : null),
     toast: t => send('toast', t),
     active: on => {
       screenSharing = on; if (tray) tray.setToolTip(on ? 'Boya · compartiendo la pantalla con el móvil' : 'Boya'); rebuildMenu();

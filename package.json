@@ -1,7 +1,7 @@
 {
   "name": "boya",
   "productName": "Boya",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "Boya: isla flotante para Windows con música, volumen, avisos del móvil y más",
   "author": "Boya",
   "main": "main.js",
@@ -23,7 +23,8 @@
       "buildResources": "build"
     },
     "asarUnpack": [
-      "ps/**"
+      "ps/**",
+      "bin/**"
     ],
     "files": [
       "main.js",
@@ -38,11 +39,13 @@
       "filesin.js",
       "screenshare.js",
       "encwatch.js",
+      "fastcap.js",
       "capture-preload.js",
       "dock-preload.js",
       "winwatch.js",
       "hwwatch.js",
       "ps/**",
+      "bin/**",
       "renderer/**",
       "assets/**",
       "package.json"

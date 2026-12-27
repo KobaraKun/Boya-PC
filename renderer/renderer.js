@@ -797,10 +797,11 @@
     if (!s) return;
     const min = Math.floor((Date.now() - s.since) / 60000), set = (id, t) => { const e = $(id); if (e.dataset.es !== t) { e.dataset.es = t; e.textContent = t; e.title = t; i18n(e); } };
     set('#shWho', [s.peer || 'Móvil', s.mon, min < 1 ? 'desde ahora' : 'desde hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min')].join(' · '));
-    const gpu = (s.gpu || '').replace(/\((TM|R)\)/gi, '').replace(/\s+Laptop GPU$/i, '').replace(/\s+/g, ' ').trim();
+    const gpu = (s.gpu || (s.enc === 'nvenc' ? 'NVIDIA' : s.enc === 'amf' ? 'AMD' : '')).replace(/\((TM|R)\)/gi, '').replace(/\s+Laptop GPU$/i, '').replace(/\s+/g, ' ').trim();
     const late = Date.now() - s.since > 15000;
     set('#shGpu', gpu || (s.hw === 'sw' ? 'El procesador' : s.hw === 'hw' ? 'Por hardware' : 'Sin datos'));
     set('#shGpuN', gpu ? 'Codificador al ' + (s.util === null ? 0 : s.util) + ' %' : s.hw === 'sw' ? 'Sin gráfica: gasta más' : late ? 'Windows no dice cuál' : 'Midiendo…');
+    $('#shWhy').hidden = !s.slow; if (s.slow) set('#shWhy', 'Capturador rápido no disponible · ' + s.slow);
     set('#shFps', s.fps + ' FPS');
     set('#shFpsN', s.fps <= 2 ? 'Pantalla quieta' : 'pedidos: ' + s.want);
     set('#shVid', s.w + ' × ' + s.h);
@@ -1418,7 +1419,7 @@
       setList.append(row('Bloquear, suspender y apagar desde el móvil', sw(ST.remotePower !== false, v => save({ remotePower: v }))));
       setList.append(row('Menú «Enviar a» del Explorador (Boya → móvil)', sw(ST.sendToMenu !== false, v => save({ sendToMenu: v }))));
       setList.append(row('Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)', sw(ST.screenShare !== false, v => save({ screenShare: v }))));
-      setList.append(row('Usar la gráfica dedicada (NVIDIA/AMD) si el PC la tiene: mejor vídeo al compartir pantalla, más consumo (reinicia Boya)', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
+      setList.append(row('Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
       setList.append(row('Aceptar archivos del móvil', sw(ST.acceptFiles !== false, v => save({ acceptFiles: v }))));
       setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
       setList.append(row('Avisar al móvil: temperatura alta', sw(ST.pcAlertTemp !== false, v => save({ pcAlertTemp: v }))));
