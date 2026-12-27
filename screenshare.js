@@ -39,16 +39,19 @@ class ScreenShare {
   constructor(d) {
     this.d = d; this.ring = new FrameRing(); this.sid = ''; this.state = 'idle'; this.win = null; this.cfg = null; this.err = '';
     this.lastPull = 0; this.timer = null; this.askAbort = null; this.startTimer = null; this.gen = 0;
+    this.sent = []; this.hw = ''; this.since = 0; this.peer = ''; this.monName = '';
     const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
     d.ipcMain.on('cap-cfg', (e, m) => {
       if (!own(e) || !m || typeof m !== 'object' || this.state !== 'starting') return;
       if (!['h264', 'vp8'].includes(m.codec) || !Number.isInteger(m.w) || !Number.isInteger(m.h)) return;
       clearTimeout(this.startTimer); this.cfg = { codec: m.codec, w: m.w, h: m.h }; this.state = 'ok'; this.lastPull = Date.now();
+      this.hw = m.hw === true ? 'hw' : m.hw === false ? 'sw' : ''; this.since = Date.now(); this.sent = [];
       this.d.active(true);
     });
     d.ipcMain.on('cap-chunk', (e, m) => {
       if (!own(e) || this.state !== 'ok' || !m || !(m.d instanceof Uint8Array) || m.d.length === 0 || m.d.length > 1.5 * 1024 * 1024) return;
       this.ring.push(m.k === true, Number.isFinite(m.ts) ? m.ts : 0, Buffer.from(m.d));
+      this.sent.push([Date.now(), m.d.length]); if (this.sent.length > 600) this.sent.shift();
     });
     d.ipcMain.on('cap-err', (e, msg) => { if (own(e)) this._fail(String(msg || 'error').slice(0, 120)); });
   }
@@ -95,7 +98,7 @@ class ScreenShare {
     const p = { w: base.w, fps, bitrate: Math.round(base.bitrate * Math.max(1, Math.pow(fps / 30, 0.7))) };
     const w = Math.max(2, Math.min(p.w, mon.w) & ~1), h = Math.max(2, Math.round(w * mon.h / mon.w) & ~1);
     this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring = new FrameRing(Math.max(90, fps * 3), 8 * 1024 * 1024, Math.max(45, fps));
-    this.fps = fps;
+    this.fps = fps; this.peer = String(peer || '').slice(0, 40); this.monName = mon.n;
     const gen = ++this.gen, ab = new AbortController(); this.askAbort = ab;
     this.d.toast({ title: 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
     const timer = setTimeout(() => ab.abort(), ASK_MS);
@@ -138,10 +141,10 @@ class ScreenShare {
       win.webContents.on('will-navigate', e => e.preventDefault());
       win.webContents.on('render-process-gone', () => this._fail('Se cerró la captura'));
       win.webContents.once('did-finish-load', () => { if (!win.isDestroyed()) win.webContents.send('cap-start', { sourceId: src.id, w, h, fps: p.fps, bitrate: p.bitrate }); });
-      await win.loadFile(path.join(__dirname, 'renderer', 'capture.html'));
       this.startTimer = setTimeout(() => this._fail('La captura no arrancó'), START_MS);
       this.timer = setInterval(() => { if (this.state === 'ok' && Date.now() - this.lastPull > IDLE_MS) this.stop('El móvil dejó de responder'); }, 2000);
-    } catch (e) { this._fail('No se pudo iniciar la captura'); }
+      await win.loadFile(path.join(__dirname, 'renderer', 'capture.html'));
+    } catch (e) { if (gen === this.gen) this._fail('No se pudo iniciar la captura'); }
   }
 
   _key() { if (this.win && !this.win.isDestroyed()) this.win.webContents.send('cap-key'); }
@@ -157,6 +160,14 @@ class ScreenShare {
     if (w && !w.isDestroyed()) { try { w.webContents.send('cap-stop'); } catch {} setTimeout(() => { try { if (!w.isDestroyed()) w.destroy(); } catch {} }, 400); }
     this.ring.clear(); this.state = 'idle'; this.sid = ''; this.cfg = null;
     if (was === 'ok' || was === 'starting') { this.d.active(false); if (why) this.d.toast({ title: 'Pantalla compartida terminada', text: why, icon: '🖥', ms: 4000 }); }
+  }
+
+  /** Datos para la isla: a quién, desde cuándo y cómo va el vídeo (FPS y Mbps medidos en los últimos 3 s). */
+  stats() {
+    if (this.state !== 'ok') return null;
+    const now = Date.now(), span = Math.max(1000, Math.min(3000, now - this.since)), r = this.sent.filter(x => now - x[0] <= span);
+    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw,
+      fps: Math.round(r.length * 1000 / span), mbps: Math.round(r.reduce((a, x) => a + x[1], 0) * 8 / span / 100) / 10 };
   }
 
   isActive() { return this.state === 'ok' || this.state === 'starting'; }

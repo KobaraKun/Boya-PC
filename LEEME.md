@@ -6,6 +6,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.35.0 — aviso en la isla mientras compartes la pantalla
+- La isla enseña un punto rojo y «Compartiendo pantalla» mientras el móvil la está viendo (con música, solo el punto). Se ve aunque tengas la isla oculta en reposo.
+- En la pestaña **Móvil**: botón «Dejar de compartir», qué gráfica codifica el vídeo y su carga, FPS reales y pedidos, resolución y Mbps. Con la pantalla quieta los FPS bajan a 1: es normal, no hay nada nuevo que mandar.
+- El dato de la gráfica sale de los contadores de Windows (`ps/enc.ps1`), que solo se leen mientras compartes.
+- Apagar «Dejar que el móvil vea la pantalla del PC» corta al momento lo que se esté compartiendo. Arreglado un temporizador que podía cortar una sesión recién empezada.
+
 ## 0.34.0 — FPS a medida al compartir pantalla
 - El móvil elige la fluidez de 10 a 120 FPS (de 5 en 5). El caudal de vídeo sube solo con los FPS y el nivel de H.264 se ajusta (4.0, 4.2 o 5.1) para que la gráfica acepte 60 FPS o más. Los búferes también se adaptan.
 

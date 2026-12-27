@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { FileOffers } = require('./files');
 const { FileIn } = require('./filesin');
 const { ScreenShare } = require('./screenshare');
+const { EncWatcher } = require('./encwatch');
 
 let lastMedia = null; // última lectura de música (para el diagnóstico)
 const W = 760;
@@ -523,6 +524,7 @@ function applySettings(raw) {
     if (hasDuplicateKeys(patch.keys)) return { error: 'Dos atajos no pueden usar la misma combinación.', settings: settings() };
   }
   writeCfg({ ...cur, ...patch });
+  if (patch.screenShare === false) stopScreenShare('Has desactivado ver la pantalla del PC');
   if (typeof patch.screenGpu === 'boolean' && patch.screenGpu !== (cur.screenGpu !== false)) { applyGpuPref(patch.screenGpu); send('toast', { title: 'Gráfica dedicada', text: 'Reinicia Boya (bandeja → Salir y vuelve a abrirla) para que se aplique', icon: '🎮', ms: 7000 }); }
   if (patch.keys) {
     const bad = registerShortcuts();
@@ -1327,11 +1329,23 @@ app.whenReady().then(() => {
     }
     incoming.abort(msg); if (fileIn && fileIn.state === 'going') fileInState('fail'); return {};
   };
+  // Aviso en la isla mientras se comparte: datos del vídeo y qué gráfica codifica (se recuerda la última vista; el porcentaje va cambiando)
+  let encInfo = null, shareTimer = null;
+  const encWatch = new EncWatcher(m => { encInfo = { name: m.name || (encInfo && encInfo.name) || '', util: m.util, seen: m.util !== null || !!(encInfo && encInfo.seen) }; });
+  const shareInfo = () => { const s = screenShare.stats(); return s ? { ...s, gpu: encInfo ? encInfo.name : '', util: encInfo ? encInfo.util : null } : null; };
+  const pushShare = () => send('share', shareInfo());
+  ipcMain.handle('share-get', () => shareInfo());
+  ipcMain.handle('share-stop', () => { screenShare.stop('Lo paraste desde la isla'); return true; });
   const screenShare = new ScreenShare({
     ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog,
     enabled: () => settings().screenShare !== false,
     toast: t => send('toast', t),
-    active: on => { screenSharing = on; if (tray) tray.setToolTip(on ? 'Boya · compartiendo la pantalla con el móvil' : 'Boya'); rebuildMenu(); }
+    active: on => {
+      screenSharing = on; if (tray) tray.setToolTip(on ? 'Boya · compartiendo la pantalla con el móvil' : 'Boya'); rebuildMenu();
+      encInfo = null; clearInterval(shareTimer);
+      if (on) { encWatch.start(); shareTimer = setInterval(pushShare, 2000); } else encWatch.stop();
+      pushShare();
+    }
   });
   stopScreenShare = why => screenShare.stop(why);
   link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);

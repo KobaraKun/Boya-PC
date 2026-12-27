@@ -789,6 +789,27 @@
     paintTabStates();
   }
 
+  /* ---------- Compartiendo la pantalla con el móvil ---------- */
+  function paintShare(s) {
+    const was = !!S.share; S.share = s || null;
+    const box = $('#pbShare'); box.hidden = !s; island.dataset.share = s ? 'on' : 'off';
+    if (was !== !!s) tick();
+    if (!s) return;
+    const min = Math.floor((Date.now() - s.since) / 60000), set = (id, t) => { const e = $(id); if (e.dataset.es !== t) { e.dataset.es = t; e.textContent = t; e.title = t; i18n(e); } };
+    set('#shWho', [s.peer || 'Móvil', s.mon, min < 1 ? 'desde ahora' : 'desde hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min')].join(' · '));
+    const gpu = (s.gpu || '').replace(/\((TM|R)\)/gi, '').replace(/\s+Laptop GPU$/i, '').replace(/\s+/g, ' ').trim();
+    const late = Date.now() - s.since > 15000;
+    set('#shGpu', gpu || (s.hw === 'sw' ? 'El procesador' : s.hw === 'hw' ? 'Por hardware' : 'Sin datos'));
+    set('#shGpuN', gpu ? 'Codificador al ' + (s.util === null ? 0 : s.util) + ' %' : s.hw === 'sw' ? 'Sin gráfica: gasta más' : late ? 'Windows no dice cuál' : 'Midiendo…');
+    set('#shFps', s.fps + ' FPS');
+    set('#shFpsN', s.fps <= 2 ? 'Pantalla quieta' : 'pedidos: ' + s.want);
+    set('#shVid', s.w + ' × ' + s.h);
+    set('#shVidN', String(s.mbps).replace('.', ',') + ' Mbps');
+  }
+  $('#shStop').addEventListener('click', () => { api.shareStop(); });
+  api.onShare(paintShare);
+  api.shareGet().then(s => { if (s && s.since) paintShare(s); }).catch(() => {});
+
   /* ---------- Boya Móvil conectado: batería, sonar, enviar texto, avisos recientes ---------- */
   const pBoya = $('#pBoya'), pNtfy = $('#pNtfy'), pbMsg = $('#pbMsg'), pbText = $('#pbText'), pbList = $('#pbList');
   const pbRing = $('#pbRing'), pbSend = $('#pbSend');
@@ -1677,12 +1698,15 @@
     // batería en la isla compacta (solo si el PC tiene y no está enchufado)
     // (con guardas: si algo de esto falla, no debe parar la letra, el texto ni la barra de progreso)
     const cb = $('#cBat'), bat = S.bat, bm = S.cfg.compactBattery || 'off';
-    const showBat = !!cb && !!bat && !bat.charging && (bm === 'always' || (bm === 'idle' && !playing()));
+    const sharing = !!S.share;
+    if ($('#cShare')) $('#cShare').hidden = !sharing;
+    island.dataset.share = sharing ? 'on' : 'off';
+    const showBat = !sharing && !!cb && !!bat && !bat.charging && (bm === 'always' || (bm === 'idle' && !playing()));
     if (cb) cb.hidden = !showBat;
     island.dataset.bat = showBat ? 'on' : 'off';
     // batería del móvil (si Boya Móvil está conectado y manda la batería)
     const pcb = $('#cPhBat'), ph = (S.link && S.link.phone) || {}, pm = S.cfg.phoneBattery || 'idle';
-    const showPh = !!pcb && !!S.link && !!S.link.paired && !!ph.online && ph.bat >= 0 && (pm === 'always' || (pm === 'idle' && !playing()));
+    const showPh = !sharing && !!pcb && !!S.link && !!S.link.paired && !!ph.online && ph.bat >= 0 && (pm === 'always' || (pm === 'idle' && !playing()));
     if (pcb) pcb.hidden = !showPh;
     island.dataset.pbat = showPh ? 'on' : 'off';
     if (showPh) {

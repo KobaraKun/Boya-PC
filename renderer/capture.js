@@ -53,7 +53,7 @@ async function run(d) {
     error: e => { cap.err('Codificador: ' + e.message); stop(); }
   });
   enc.configure(cfg);
-  cap.cfg({ codec: cfg.codec.startsWith('avc') ? 'h264' : 'vp8', w: d.w, h: d.h });
+  cap.cfg({ codec: cfg.codec.startsWith('avc') ? 'h264' : 'vp8', w: d.w, h: d.h, hw: cfg.hardwareAcceleration === 'prefer-hardware' ? true : cfg.hardwareAcceleration === 'prefer-software' ? false : null });
   // Si la pantalla no cambia no llegan fotogramas: se repite el último cada segundo (y cuando el móvil pide uno clave).
   const beat = setInterval(() => {
     if (stopped) return clearInterval(beat);

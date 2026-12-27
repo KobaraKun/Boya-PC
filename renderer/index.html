@@ -15,6 +15,7 @@
     <div class="c-art"><img id="cArt" alt=""></div>
     <div class="c-text"><span id="cText">12:00</span></div>
     <div class="c-right">
+      <span id="cShare" class="c-share" hidden><i class="s-dot"></i><span class="s-txt">Compartiendo pantalla</span></span>
       <span id="cBat" class="c-bat" hidden></span>
       <span id="cPhBat" class="c-bat" hidden></span>
       <div class="eq" id="eq"><i></i><i></i><i></i><i></i></div>
@@ -151,6 +152,14 @@
 
     <section class="panel phone">
       <div class="p-head"><span class="dot" id="pLDot"></span><span id="pLState">Boya Móvil: sin vincular</span><button class="p-btn p-link-btn" id="pLBtn">Vincular…</button></div>
+      <div id="pbShare" class="sh-card" hidden>
+        <div class="sh-top"><i class="s-dot"></i><div class="sh-t"><b>Compartiendo la pantalla</b><small id="shWho"></small></div><button class="sh-stop" id="shStop">Dejar de compartir</button></div>
+        <div class="sh-grid">
+          <div class="sh-c"><span>Gráfica que codifica</span><b id="shGpu"></b><small id="shGpuN"></small></div>
+          <div class="sh-c"><span>Fluidez</span><b id="shFps"></b><small id="shFpsN"></small></div>
+          <div class="sh-c"><span>Vídeo</span><b id="shVid"></b><small id="shVidN"></small></div>
+        </div>
+      </div>
       <div id="pBoya" hidden>
         <div class="pb-top"><span class="pb-bat" id="pbBat">Móvil</span><span class="grow"></span><button class="p-btn" id="pbNtfy">Mostrar ntfy</button><button class="p-btn" id="pbRing">Hacer sonar</button></div>
         <div class="p-row"><input class="l-search" id="pbText" type="text" maxlength="500" placeholder="Enviar un texto o enlace al móvil" spellcheck="false" autocomplete="off"><button class="p-btn" id="pbSend">Enviar</button><button class="p-btn" id="pbFile" title="Enviar un archivo al móvil (hasta 5 GB)">Archivo…</button></div>
