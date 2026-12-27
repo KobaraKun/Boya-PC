@@ -10,6 +10,7 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - Desde Boya Móvil, «Ver la pantalla del PC»: eliges pantalla y calidad (baja, media o alta) y el PC te pide permiso en una ventana **cada vez**. Mientras dura, el icono de Boya en la bandeja lo indica y tiene «Dejar de compartir la pantalla».
 - El vídeo (H.264, con la gráfica del PC si puede) va cifrado con la misma clave del enlace, solo por tu red. Se para solo si el móvil deja de responder.
 - Interruptor en Ajustes → Boya Móvil «Dejar que el móvil vea la pantalla del PC» (activado; aun así pide permiso cada vez).
+- Si el PC tiene gráfica dedicada (NVIDIA/AMD), Boya le pide a Windows que la use (así codifica con ella). Interruptor en Ajustes → Boya Móvil; se aplica al reiniciar Boya y gasta algo más de batería.
 - Solo se ve: no se controla el PC desde el móvil. Las ventanas protegidas de Windows pueden verse en negro.
 
 ## 0.32.0 — energía desde el móvil, «Enviar a» y refuerzo de seguridad

@@ -369,6 +369,7 @@ function settings() {
     acceptFiles: c.acceptFiles !== false,
     remotePower: c.remotePower !== false,
     screenShare: c.screenShare !== false,
+    screenGpu: c.screenGpu !== false,
     sendToMenu: c.sendToMenu !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
@@ -461,6 +462,7 @@ function cleanPatch(p) {
   if (typeof p.acceptFiles === 'boolean') o.acceptFiles = p.acceptFiles;
   if (typeof p.remotePower === 'boolean') o.remotePower = p.remotePower;
   if (typeof p.screenShare === 'boolean') o.screenShare = p.screenShare;
+  if (typeof p.screenGpu === 'boolean') o.screenGpu = p.screenGpu;
   if (typeof p.sendToMenu === 'boolean') o.sendToMenu = p.sendToMenu;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
@@ -521,6 +523,7 @@ function applySettings(raw) {
     if (hasDuplicateKeys(patch.keys)) return { error: 'Dos atajos no pueden usar la misma combinación.', settings: settings() };
   }
   writeCfg({ ...cur, ...patch });
+  if (typeof patch.screenGpu === 'boolean' && patch.screenGpu !== (cur.screenGpu !== false)) { applyGpuPref(patch.screenGpu); send('toast', { title: 'Gráfica dedicada', text: 'Reinicia Boya (bandeja → Salir y vuelve a abrirla) para que se aplique', icon: '🎮', ms: 7000 }); }
   if (patch.keys) {
     const bad = registerShortcuts();
     if (bad.length) {
@@ -866,6 +869,14 @@ function queueFiles(paths) {
   return { ok: true };
 }
 // Entrada «Enviar a → Boya (móvil)» del Explorador (clic derecho en archivos). Solo en la versión instalada.
+// Gráfica dedicada (NVIDIA/AMD) en portátiles con dos: se pide a Chromium y a Windows (preferencia de gráficos por app) que usen la de alto rendimiento.
+// Hace falta reiniciar Boya para que se note. Con una sola gráfica no cambia nada.
+function applyGpuPref(on) {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const key = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences';
+  if (on) execFile('reg.exe', ['add', key, '/v', process.execPath, '/t', 'REG_SZ', '/d', 'GpuPreference=2;', '/f'], { windowsHide: true, timeout: 8000 }, () => {});
+  else execFile('reg.exe', ['delete', key, '/v', process.execPath, '/f'], { windowsHide: true, timeout: 8000 }, () => {});
+}
 function applySendTo(on) {
   if (process.platform !== 'win32' || !app.isPackaged) return;
   const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo', 'Boya (enviar al móvil).lnk');
@@ -1229,10 +1240,11 @@ function registerIpcExtras() {
   });
 }
 
+if (process.platform === 'win32' && readCfg().screenGpu !== false) app.commandLine.appendSwitch('force_high_performance_gpu');
 app.on('web-contents-created', (_e, wc) => { wc.on('will-attach-webview', ev => ev.preventDefault()); });
 app.on('second-instance', (_e, argv) => { const ps = pathsFromArgv(argv); if (ps.length) queueFiles(ps); });
 app.whenReady().then(() => {
-  applySendTo(settings().sendToMenu);
+  applySendTo(settings().sendToMenu); applyGpuPref(settings().screenGpu);
   if (pathsFromArgv(process.argv).length) setTimeout(() => send('toast', { title: 'Boya estaba cerrada', text: 'Ya está abierta: vuelve a enviar los archivos al móvil', icon: '📤', ms: 6000 }), 7000);
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
