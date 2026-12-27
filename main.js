@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { FileOffers } = require('./files');
 const { FileIn } = require('./filesin');
 const { ScreenShare } = require('./screenshare');
+const { PhoneView } = require('./phoneview');
 const { EncWatcher } = require('./encwatch');
 const { FastCap } = require('./fastcap');
 
@@ -28,7 +29,7 @@ const bridge = new MediaBridge();
 const ntfy = new NtfyClient();
 let lastBridge = { state: 'starting', fails: 0, detail: '' };
 let rebuildMenu = () => {};
-let screenSharing = false, stopScreenShare = () => {};
+let screenSharing = false, stopScreenShare = () => {}, phoneView = null;
 const INDEX_URL = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
 
 // Seguridad: solo la ventana de la propia isla puede enviar órdenes al proceso principal.
@@ -372,6 +373,7 @@ function settings() {
     remotePower: c.remotePower !== false,
     screenShare: c.screenShare !== false,
     screenGpu: c.screenGpu !== false,
+    phoneView: c.phoneView !== false,
     sendToMenu: c.sendToMenu !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
@@ -465,6 +467,7 @@ function cleanPatch(p) {
   if (typeof p.remotePower === 'boolean') o.remotePower = p.remotePower;
   if (typeof p.screenShare === 'boolean') o.screenShare = p.screenShare;
   if (typeof p.screenGpu === 'boolean') o.screenGpu = p.screenGpu;
+  if (typeof p.phoneView === 'boolean') o.phoneView = p.phoneView;
   if (typeof p.sendToMenu === 'boolean') o.sendToMenu = p.sendToMenu;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
@@ -525,6 +528,7 @@ function applySettings(raw) {
     if (hasDuplicateKeys(patch.keys)) return { error: 'Dos atajos no pueden usar la misma combinación.', settings: settings() };
   }
   writeCfg({ ...cur, ...patch });
+  if (patch.phoneView === false && phoneView) phoneView.stop('Has desactivado ver la pantalla del móvil');
   if (patch.screenShare === false) stopScreenShare('Has desactivado ver la pantalla del PC');
   if (patch.keys) {
     const bad = registerShortcuts();
@@ -1097,6 +1101,7 @@ function registerIpcExtras() {
     if (!c || typeof c !== 'object') return { ok: false, error: 'invalid' };
     const cmd = { c: String(c.c || ''), on: c.on, nid: c.nid, text: c.text };
     if (cmd.c === 'dismiss' || cmd.c === 'reply') { if (!recentPhone.some(r => r.nid === cmd.nid)) return { ok: false, error: 'gone' }; }
+    if (cmd.c === 'screen') { if (settings().phoneView === false) return { ok: false, error: 'off' }; if (phoneView && phoneView.isActive()) { phoneView.focus(); return { ok: true, open: true }; } }
     if (!link.phoneOnline()) return { ok: false, error: 'offline' };
     if (!link.send(cmd)) return { ok: false, error: 'invalid' };
     if (cmd.c === 'ring') link.phone.ring = !!cmd.on;
@@ -1346,6 +1351,8 @@ app.whenReady().then(() => {
     }
   });
   stopScreenShare = why => screenShare.stop(why);
+  phoneView = new PhoneView({ ipcMain, BrowserWindow, screen, enabled: () => settings().phoneView !== false, toast: t => send('toast', t), active: () => rebuildMenu() });
+  link.upHandler = (msg, conn) => phoneView.accept(msg, conn);
   link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);
   link.streamHandler = (msg, out, begin) => screenShare.attach(msg, out, begin);
   link.fileHandler = async msg => {
@@ -1697,6 +1704,7 @@ app.whenReady().then(() => {
     return Menu.buildFromTemplate([
       { label: 'Mostrar / ocultar Boya (' + (c.keys.toggle ? c.keys.toggle.replace('Control', 'Ctrl') : 'sin atajo') + ')', click: () => send('toggle') },
       { label: 'Abrir ajustes', click: () => send('open-panel', 'settings') },
+      ...(phoneView && phoneView.isActive() ? [{ label: 'Cerrar la pantalla del móvil', click: () => phoneView.stop(null) }] : []),
       ...(screenSharing ? [{ label: 'Dejar de compartir la pantalla', click: () => stopScreenShare('Lo paraste desde el icono de Boya') }] : []),
       { type: 'separator' },
       { label: 'Tamaño', submenu: [
@@ -1733,5 +1741,5 @@ app.whenReady().then(() => {
   tray.setContextMenu(buildMenu());
 });
 
-app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} try { stopScreenShare(null); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
+app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} try { stopScreenShare(null); } catch {} try { if (phoneView) phoneView.stop(null); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
 app.on('window-all-closed', () => app.quit());

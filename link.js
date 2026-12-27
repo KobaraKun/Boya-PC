@@ -77,7 +77,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null; this.streamHandler = null;
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null; this.streamHandler = null; this.upHandler = null; this.ups = new Set();
     this.lastSeen = 0; this.count = 0; this.ids = new Map(); this.big = 0; this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -94,6 +94,8 @@ class LinkServer extends EventEmitter {
     this.cmds = [];
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     if (this.server) { try { this.server.close(); this.server.closeAllConnections && this.server.closeAllConnections(); } catch {} }
+    for (const x of this.ups) x.destroy();
+    this.ups.clear();
     this.server = null;
   }
   status() { return { listening: !!(this.server && this.server.listening), port: this.port, error: this.error, lastSeen: this.lastSeen, count: this.count, phone: this.phoneState() }; }
@@ -115,6 +117,7 @@ class LinkServer extends EventEmitter {
   }
   _validCmd(cmd) {
     if (!cmd || typeof cmd !== 'object') return null;
+    if (cmd.c === 'screen') return { c: 'screen' };
     if (cmd.c === 'ring') return { c: 'ring', on: !!cmd.on };
     if (cmd.c === 'dismiss' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) return { c: 'dismiss', nid: cmd.nid };
     if (cmd.c === 'reply' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) {
@@ -159,6 +162,7 @@ class LinkServer extends EventEmitter {
     srv.headersTimeout = 5000; srv.requestTimeout = 10000; srv.timeout = 0; srv.keepAliveTimeout = 2000; srv.maxHeadersCount = 30;
     srv.on('error', e => { this.error = e.code === 'EADDRINUSE' ? 'port' : 'listen'; this.server = null; this.emit('status', this.status()); });
     srv.on('listening', () => { this.error = ''; this.emit('status', this.status()); });
+    srv.on('upgrade', (req, socket, head) => this._upgrade(req, socket, head));
     this.server = srv;
     srv.listen(this.port, '0.0.0.0');
   }
@@ -166,6 +170,70 @@ class LinkServer extends EventEmitter {
   _reply(res, code, body) {
     res.writeHead(code, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store', Connection: 'close' });
     res.end(body || '');
+  }
+
+  /** Petición con la hora correcta y que no se haya usado ya. */
+  _fresh(msg, now) {
+    if (!msg || msg.v !== 1 || typeof msg.t !== 'number' || Math.abs(now - msg.t) > SKEW_MS
+      || typeof msg.id !== 'string' || msg.id.length < 6 || msg.id.length > 64 || this.ids.has(msg.id)) return false;
+    this.ids.set(msg.id, now);
+    // se olvidan por antigüedad (más allá de la ventana de validez), no por cantidad: así una subida larga no deja repetir peticiones viejas
+    for (const [k, t] of this.ids) { if (now - t > 2 * SKEW_MS || this.ids.size > 50000) this.ids.delete(k); else break; }
+    return true;
+  }
+
+  /**
+   * Pantalla del móvil hacia el PC: una conexión en los dos sentidos. El móvil manda [largo u32][petición sellada] y, si se acepta,
+   * registros [largo u32][nonce 12][AES-GCM] con {tipo, número, hora, datos}. Cada sentido y cada sesión (sid) llevan su propia etiqueta.
+   */
+  _upgrade(req, socket, head) {
+    const ip = socket.remoteAddress || '', bye = code => { try { socket.end(`HTTP/1.1 ${code} \r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch {} setTimeout(() => socket.destroy(), 1000).unref(); };
+    socket.on('error', () => {});
+    if (!isPrivateIp(ip)) return bye(403);
+    if (req.method !== 'POST' || req.url !== '/boya/v1' || String(req.headers.upgrade).toLowerCase() !== 'boya-up' || !this.key || !this.upHandler) return bye(400);
+    if (this._limited(ip, false)) return bye(429);
+    const key = this.key; let buf = Buffer.alloc(0), conn = null, aadIn = null, lastSeq = 0, dead = false;
+    socket.setNoDelay(true); this.ups.add(socket);
+    const hello = setTimeout(() => socket.destroy(), 5000);
+    const parse = () => {
+      while (!dead && buf.length >= 4) {
+        const len = buf.readUInt32BE(0);
+        if (len > (conn ? 3 * 1024 * 1024 : 8192) || len < 16) { dead = true; if (!conn) { this._limited(ip, true); return bye(400); } return socket.destroy(); }
+        if (buf.length < 4 + len) return;
+        const rec = buf.subarray(4, 4 + len); buf = buf.subarray(4 + len);
+        if (!conn) {
+          clearTimeout(hello);
+          let msg; try { msg = open(key, rec.toString('ascii'), AAD_REQ); } catch { dead = true; this._limited(ip, true); return bye(401); }
+          if (!this._fresh(msg, Date.now()) || msg.type !== 'scr-up' || typeof msg.sid !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(msg.sid)) { dead = true; this._limited(ip, true); return bye(400); }
+          aadIn = Buffer.from('boya-v1-u|' + msg.sid); const aadOut = Buffer.from('boya-v1-d|' + msg.sid); let seqOut = 0;
+          const c = { onRecord: null, onClose: null,
+            send(type) { if (dead || socket.destroyed) return; const h = Buffer.alloc(5); h[0] = type; h.writeUInt32BE(++seqOut, 1); const iv = crypto.randomBytes(12), e = crypto.createCipheriv('aes-256-gcm', key, iv); e.setAAD(aadOut); const b = Buffer.concat([e.update(h), e.final(), e.getAuthTag()]), l = Buffer.alloc(4); l.writeUInt32BE(12 + b.length, 0); socket.write(Buffer.concat([l, iv, b])); },
+            close() { if (!socket.destroyed) { socket.end(); setTimeout(() => socket.destroy(), 800).unref(); } } };
+          this.lastSeen = Date.now();
+          let ok = false; try { ok = this.upHandler({ sid: msg.sid, name: clean(msg.name, 40) }, c); } catch { ok = false; }
+          if (!ok) { dead = true; return bye(403); }
+          conn = c; socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: boya-up\r\n\r\n');
+          continue;
+        }
+        let p;
+        try { if (len < 12 + 13 + 16) throw 0; const d = crypto.createDecipheriv('aes-256-gcm', key, rec.subarray(0, 12)); d.setAAD(aadIn); d.setAuthTag(rec.subarray(len - 16)); p = Buffer.concat([d.update(rec.subarray(12, len - 16)), d.final()]); } catch { dead = true; return socket.destroy(); }
+        const seq = p.readUInt32BE(1); if (seq <= lastSeq) { dead = true; return socket.destroy(); } lastSeq = seq;
+        if (conn.onRecord) conn.onRecord(p[0], Number(p.readBigUInt64BE(5)), p.subarray(13));
+      }
+    };
+    // se junta solo cuando hay un registro entero (un fotograma llega en muchos trozos)
+    let parts = [], have = 0, need = 4;
+    const feed = d => {
+      if (dead) return;
+      parts.push(d); have += d.length; if (have < need) return;
+      buf = Buffer.concat(parts); parse(); if (dead) return;
+      parts = buf.length ? [buf] : []; have = buf.length; need = have >= 4 ? 4 + Math.min(buf.readUInt32BE(0), 4 * 1024 * 1024) : 4;
+    };
+    socket.on('data', feed);
+    socket.on('end', () => socket.destroy());          // el servidor http deja las conexiones a medio cerrar
+    socket.setTimeout(6000, () => socket.destroy());   // el móvil manda algo cada segundo: si calla, se ha caído el Wi-Fi
+    socket.on('close', () => { clearTimeout(hello); this.ups.delete(socket); if (conn && conn.onClose) conn.onClose(); });
+    if (head && head.length) feed(Buffer.from(head));
   }
 
   _handle(req, res) {
@@ -186,11 +254,7 @@ class LinkServer extends EventEmitter {
       try { msg = open(this.key, Buffer.concat(chunks).toString('ascii'), AAD_REQ); }
       catch { this._limited(ip, true); return this._reply(res, 401); }
       const now = Date.now();
-      if (!msg || msg.v !== 1 || typeof msg.t !== 'number' || Math.abs(now - msg.t) > SKEW_MS
-        || typeof msg.id !== 'string' || msg.id.length < 6 || msg.id.length > 64 || this.ids.has(msg.id)) { this._limited(ip, true); return this._reply(res, 400); }
-      this.ids.set(msg.id, now);
-      // se olvidan por antigüedad (más allá de la ventana de validez), no por cantidad: así una subida larga no deja repetir peticiones viejas
-      for (const [k, t] of this.ids) { if (now - t > 2 * SKEW_MS || this.ids.size > 50000) this.ids.delete(k); else break; }
+      if (!this._fresh(msg, now)) { this._limited(ip, true); return this._reply(res, 400); }
       this.lastSeen = now;
       const wasOnline = this.phoneOnline();
       const changed = this._setPhone(msg);

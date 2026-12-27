@@ -60,6 +60,7 @@
     'Avisar al móvil: temperatura alta': 'Alert the phone: high temperature',
     'Avisar al móvil: descarga terminada': 'Alert the phone: download finished',
     'Gráfica': 'Graphics',
+    'Ver pantalla': 'View screen', 'Petición enviada: acéptala en el móvil.': 'Request sent: accept it on the phone.', 'Está desactivado en Ajustes → Boya Móvil.': 'It is turned off in Settings → Boya Mobile.', 'Dejar que el móvil enseñe su pantalla en este PC': 'Let the phone show its screen on this PC',
     'Compartiendo pantalla': 'Sharing screen', 'Compartiendo la pantalla': 'Sharing the screen', 'Dejar de compartir': 'Stop sharing', 'Gráfica que codifica': 'Encoding GPU',
     'Fluidez': 'Smoothness', 'Vídeo': 'Video', 'El procesador': 'The processor', 'Por hardware': 'Hardware', 'Sin datos': 'No data', 'Sin gráfica: gasta más': 'No GPU: uses more power',
     'Windows no dice cuál': 'Windows doesn’t say which', 'Midiendo…': 'Measuring…', 'Pantalla quieta': 'Screen is still',

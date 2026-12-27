@@ -6,6 +6,13 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.39.0 — ver la pantalla del móvil en el PC (con Boya Móvil 1.18)
+- Pestaña Móvil → **Ver pantalla**: el móvil recibe un aviso, lo tocas, das el permiso de Android y se abre una ventana en el PC. También se puede empezar desde el móvil con «Enseñar mi móvil al PC».
+- Solo se ve: desde el PC no se controla el móvil. La ventana tiene la forma del móvil, gira con él, y al pasar el ratón salen «Siempre encima» y «Pantalla completa» (F11). Al cerrarla, el móvil deja de compartir.
+- Va cifrado (AES-256-GCM) con la clave del enlace, por tu red, y cada sesión lleva su propia etiqueta. Si el Wi-Fi se corta, reintenta unos segundos.
+- Interruptor en Ajustes → Boya Móvil: «Dejar que el móvil enseñe su pantalla en este PC».
+- Las apps protegidas (banca, vídeo con DRM) salen en negro: lo decide Android y Boya no lo esquiva.
+
 ## 0.38.1 — codificar sin quedarse en 60 FPS
 - Las medidas de la 0.38 enseñaron que el límite era la espera de la NVIDIA: dormía a saltos del reloj de Windows y tardaba 16,7 ms por imagen aunque trabajara mucho menos. El capturador pide ahora un reloj de 1 ms mientras se comparte.
 - El camino sin esperas usa un tipo de memoria más sencillo, para las gráficas que no admitían el anterior. Si aun así no arranca, la pestaña Móvil dice por qué.

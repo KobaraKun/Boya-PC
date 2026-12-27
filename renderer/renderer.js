@@ -839,7 +839,7 @@
     }
     i18n(bat);
     pbRing.textContent = ph.ring ? 'Parar sonido' : 'Hacer sonar'; i18n(pbRing);
-    pbRing.disabled = !on;
+    pbRing.disabled = !on; $('#pbScreen').disabled = !on;
     pbSend.disabled = !on || !pbText.value.trim();
     paintFile(L); paintIn(L);
     const sh = L.shared;
@@ -915,6 +915,10 @@
     if (r && !r.ok && r.error !== 'cancel') pbSay(r.error === 'offline' ? 'El móvil no está conectado ahora.' : r.error === 'big' ? 'Máximo 5 GB.' : r.error === 'busy' ? 'Ya hay un envío en curso.' : r.error === 'empty' ? 'El archivo está vacío.' : 'No se pudo enviar el archivo.');
   });
   $('#pbFileX').addEventListener('click', () => api.phoneFileCancel());
+  $('#pbScreen').addEventListener('click', async () => {
+    let r; try { r = await api.phoneCmd({ c: 'screen' }); } catch { r = { ok: false }; }
+    pbSay(r && r.ok ? (r.open ? '' : 'Petición enviada: acéptala en el móvil.') : r && r.error === 'offline' ? 'El móvil no está conectado ahora.' : r && r.error === 'off' ? 'Está desactivado en Ajustes → Boya Móvil.' : 'No se pudo enviar la orden.');
+  });
   pbRing.addEventListener('click', () => pbCmd({ c: 'ring', on: !((S.link && S.link.phone) || {}).ring }));
   $('#pbCopy').addEventListener('click', async () => { if (await api.sharedCopy()) pbSay('Copiado.'); });
   $('#pbOpen').addEventListener('click', () => { api.sharedOpen(); });
@@ -1422,6 +1426,7 @@
       setList.append(row('Bloquear, suspender y apagar desde el móvil', sw(ST.remotePower !== false, v => save({ remotePower: v }))));
       setList.append(row('Menú «Enviar a» del Explorador (Boya → móvil)', sw(ST.sendToMenu !== false, v => save({ sendToMenu: v }))));
       setList.append(row('Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)', sw(ST.screenShare !== false, v => save({ screenShare: v }))));
+      setList.append(row('Dejar que el móvil enseñe su pantalla en este PC', sw(ST.phoneView !== false, v => save({ phoneView: v }))));
       setList.append(row('Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
       setList.append(row('Aceptar archivos del móvil', sw(ST.acceptFiles !== false, v => save({ acceptFiles: v }))));
       setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
