@@ -90,7 +90,7 @@ function reason(log) {
 }
 
 class FastCap {
-  constructor(d = {}) { this.exe = d.exe || EXE; this.pre = d.pre || []; this.spawn = d.spawn || spawn; this.firstMs = d.firstMs || FIRST_MS; this.retryMs = d.retryMs || RETRY_MS; this.giveupMs = d.giveupMs || GIVEUP_MS; this.gen = 0; this.proc = null; this.best = null; this.times = null; }
+  constructor(d = {}) { this.exe = d.exe || EXE; this.pre = d.pre || []; this.spawn = d.spawn || spawn; this.firstMs = d.firstMs || FIRST_MS; this.retryMs = d.retryMs || RETRY_MS; this.giveupMs = d.giveupMs || GIVEUP_MS; this.gen = 0; this.proc = null; this.best = null; this.times = null; this.fails = {}; }
 
   available() { return (process.platform === 'win32' || this.pre.length > 0) && fs.existsSync(this.exe); }
 
@@ -113,6 +113,7 @@ class FastCap {
           this.timer = setTimeout(run, this.retryMs); return;
         }
         console.error(`[captura] ${p.enc}/${p.conv}: ${msg}`);
+        this.fails[`${p.enc}/${p.conv}`] = msg;
         if (!why) why = `${p.enc === 'nvenc' ? 'NVIDIA' : 'AMD'}: ${msg}`;
         if (++i < list.length) return run();
         this.gen++; on.fail(why);
@@ -129,7 +130,7 @@ class FastCap {
         on.frame(key, buf, (base + ts) * 1000);
       });
       proc.stdout.on('data', d => { if (!over) { try { rd.push(d); } catch (e) { end(e.message); } } });
-      let part = ''; this.times = { conv: p.conv };
+      let part = ''; const f = this.fails[`${p.enc}/fast`]; this.times = { conv: p.conv, why: p.conv !== 'fast' && f ? f : '' };
       proc.stderr.on('data', d => { log = (log + d).slice(-6000); const l = (part + d).split(/\r?\n/); part = l.pop().slice(-500); for (const x of l) timing(x, this.times); });
       proc.on('error', e => end(e.code === 'ENOENT' ? 'falta boya-captura.exe' : String(e.message)));
       proc.on('close', () => end(reason(log)));

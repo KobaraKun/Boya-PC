@@ -1,5 +1,5 @@
 diff --git a/libavcodec/nvenc.c b/libavcodec/nvenc.c
-index 4def151..8c84450 100644
+index 4def151..7c9cd1f 100644
 --- a/libavcodec/nvenc.c
 +++ b/libavcodec/nvenc.c
 @@ -34,6 +34,7 @@
@@ -14,7 +14,7 @@ index 4def151..8c84450 100644
  {
      NvencSurface *tmp_out_surf;
      int res, res2;
-+    int64_t boya_t;
++    int64_t boya_t, boya_w;
  
      NvencContext *ctx = avctx->priv_data;
  
@@ -26,7 +26,17 @@ index 4def151..8c84450 100644
      res = nvenc_send_frame(avctx, frame);
      if (res < 0) {
          if (res != AVERROR(EAGAIN))
-@@ -3330,6 +3333,17 @@ int ff_nvenc_receive_packet(AVCodecContext *avctx, AVPacket *pkt)
+@@ -3320,7 +3323,9 @@ int ff_nvenc_receive_packet(AVCodecContext *avctx, AVPacket *pkt)
+         if (res < 0)
+             return res;
+ 
++        boya_w = av_gettime_relative();
+         res = process_output_surface(avctx, pkt, tmp_out_surf);
++        ctx->boya_wait += av_gettime_relative() - boya_w;
+ 
+         res2 = nvenc_pop_context(avctx);
+         if (res2 < 0)
+@@ -3330,6 +3335,18 @@ int ff_nvenc_receive_packet(AVCodecContext *avctx, AVPacket *pkt)
              return res;
  
          av_fifo_write(ctx->unused_surface_queue, &tmp_out_surf, 1);
@@ -36,29 +46,30 @@ index 4def151..8c84450 100644
 +        ctx->boya_n++;
 +        if (boya_t - ctx->boya_at > 2000000) {
 +            if (ctx->boya_at)
-+                av_log(avctx, AV_LOG_INFO, "boya-t enc ms=%.1f\n", ctx->boya_us / 1e3 / ctx->boya_n);
++                av_log(avctx, AV_LOG_INFO, "boya-t enc ms=%.1f wait=%.1f\n",
++                       ctx->boya_us / 1e3 / ctx->boya_n, ctx->boya_wait / 1e3 / ctx->boya_n);
 +            ctx->boya_at = boya_t;
-+            ctx->boya_us = 0;
++            ctx->boya_us = ctx->boya_wait = 0;
 +            ctx->boya_n = 0;
 +        }
      } else if (avctx->internal->draining) {
          return AVERROR_EOF;
      } else {
 diff --git a/libavcodec/nvenc.h b/libavcodec/nvenc.h
-index 46f1d9f..1734d15 100644
+index 46f1d9f..9ec423f 100644
 --- a/libavcodec/nvenc.h
 +++ b/libavcodec/nvenc.h
 @@ -326,6 +326,8 @@ typedef struct NvencContext
      int cbr_padding;
      int multiview, multiview_supported;
      int display_sei_sent;
-+    int64_t boya_us, boya_at;
++    int64_t boya_us, boya_wait, boya_at;
 +    int boya_n;
  } NvencContext;
  
  int ff_nvenc_encode_init(AVCodecContext *avctx);
 diff --git a/libavfilter/vf_scale_d3d11.c b/libavfilter/vf_scale_d3d11.c
-index 093705c..a4066f6 100644
+index 093705c..d0672e1 100644
 --- a/libavfilter/vf_scale_d3d11.c
 +++ b/libavfilter/vf_scale_d3d11.c
 @@ -28,7 +28,11 @@
@@ -254,6 +265,24 @@ index 093705c..a4066f6 100644
      ///< Forward the frame
      return ff_filter_frame(outlink, out);
  
+@@ -372,14 +499,14 @@ static int scale_d3d11_config_props(AVFilterLink *outlink)
+     frames_ctx->sw_format = s->format;
+     frames_ctx->width = s->width;
+     frames_ctx->height = s->height;
+-    frames_ctx->initial_pool_size = 10;
++    frames_ctx->initial_pool_size = s->download ? 0 : 10;   /* Boya: texturas sueltas, que admite cualquier grafica */
+ 
+-    if (ctx->extra_hw_frames > 0)
++    if (ctx->extra_hw_frames > 0 && !s->download)
+         frames_ctx->initial_pool_size += ctx->extra_hw_frames;
+ 
+     AVD3D11VAFramesContext *frames_hwctx = frames_ctx->hwctx;
+     frames_hwctx->MiscFlags = 0;
+-    frames_hwctx->BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_VIDEO_ENCODER;
++    frames_hwctx->BindFlags = D3D11_BIND_RENDER_TARGET | (s->download ? 0 : D3D11_BIND_VIDEO_ENCODER);
+ 
+     ret = av_hwframe_ctx_init(s->hw_frames_ctx_out);
+     if (ret < 0) {
 @@ -387,6 +514,9 @@ static int scale_d3d11_config_props(AVFilterLink *outlink)
          return ret;
      }
@@ -300,7 +329,7 @@ index 093705c..a4066f6 100644
      .flags_internal   = FF_FILTER_FLAG_HWFRAME_AWARE,
  };
 diff --git a/libavfilter/vsrc_ddagrab.c b/libavfilter/vsrc_ddagrab.c
-index e035ac9..369b1ae 100644
+index e035ac9..3425338 100644
 --- a/libavfilter/vsrc_ddagrab.c
 +++ b/libavfilter/vsrc_ddagrab.c
 @@ -104,6 +104,14 @@ typedef struct DdagrabContext {
@@ -435,7 +464,37 @@ index e035ac9..369b1ae 100644
      hr = IDXGIDevice_GetParent(dxgi_device, &IID_IDXGIAdapter, (void**)&dxgi_adapter);
      IDXGIDevice_Release(dxgi_device);
      dxgi_device = NULL;
-@@ -710,6 +809,7 @@ static int next_frame_internal(AVFilterContext *avctx, ID3D11Texture2D **desktop
+@@ -437,10 +536,29 @@ static av_cold int init_render_resources(AVFilterContext *avctx)
+     return 0;
+ }
+ 
++/* Boya: reloj de 1 ms para todo el programa. El controlador de NVIDIA espera a cada imagen durmiendo a saltos de ese reloj,
++ * y con el de serie (15,6 ms) no se pasa de unas 60 por segundo. Windows 11 lo ignora en programas sin ventana si no se le pide. */
++static av_cold void fine_clock(void)
++{
++    typedef UINT (WINAPI *time_begin_t)(UINT);
++    typedef BOOL (WINAPI *set_info_t)(HANDLE, int, LPVOID, DWORD);
++    struct { ULONG version, control, state; } off = { 1, 0x1 | 0x4, 0 };   /* velocidad de ejecucion e ignorar el reloj: desactivados */
++    HMODULE winmm = LoadLibraryA("winmm.dll"), k32 = GetModuleHandleA("kernel32.dll");
++    time_begin_t time_begin = winmm ? (time_begin_t)GetProcAddress(winmm, "timeBeginPeriod") : NULL;
++    set_info_t set_info = k32 ? (set_info_t)GetProcAddress(k32, "SetProcessInformation") : NULL;
++
++    if (set_info)
++        set_info(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &off, sizeof(off));
++    if (time_begin)
++        time_begin(1);
++}
++
+ static av_cold int ddagrab_init(AVFilterContext *avctx)
+ {
+     DdagrabContext *dda = avctx->priv;
+ 
++    fine_clock();
++
+     dda->last_frame = av_frame_alloc();
+     if (!dda->last_frame)
+         return AVERROR(ENOMEM);
+@@ -710,6 +828,7 @@ static int next_frame_internal(AVFilterContext *avctx, ID3D11Texture2D **desktop
              goto error;
      }
  
@@ -443,7 +502,7 @@ index e035ac9..369b1ae 100644
      if (!frame_info.LastPresentTime.QuadPart || !frame_info.AccumulatedFrames) {
          if (need_frame) {
              ret = AVERROR(EAGAIN);
-@@ -875,7 +975,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
+@@ -875,7 +994,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
  
          av_log(avctx, AV_LOG_VERBOSE, "Using provided hw_device_ctx\n");
      } else {
@@ -461,7 +520,7 @@ index e035ac9..369b1ae 100644
          if (ret < 0) {
              av_log(avctx, AV_LOG_ERROR, "Failed to create D3D11VA device.\n");
              return ret;
-@@ -1118,7 +1227,7 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+@@ -1118,7 +1246,7 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
              }
              break;
          }
@@ -470,7 +529,7 @@ index e035ac9..369b1ae 100644
      }
  
      if (!dda->first_pts)
-@@ -1126,9 +1235,14 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+@@ -1126,9 +1254,14 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
      now -= dda->first_pts;
  
      if (!dda->probed_texture) {
@@ -486,7 +545,7 @@ index e035ac9..369b1ae 100644
      } else {
          cur_texture = dda->probed_texture;
          dda->probed_texture = NULL;
-@@ -1232,7 +1346,25 @@ frame_done:
+@@ -1232,7 +1365,25 @@ frame_done:
      frame->pts = now;
      dda->time_frame = time_frame;
  

@@ -803,7 +803,7 @@
     set('#shGpuN', gpu ? 'Codificador al ' + (s.util === null ? 0 : s.util) + ' %' : s.hw === 'sw' ? 'Sin gráfica: gasta más' : late ? 'Windows no dice cuál' : 'Midiendo…');
     const T = s.times || {}, ms = v => (v === undefined ? '–' : String(v).replace('.', ','));
     const info = s.slow ? 'Capturador rápido no disponible · ' + s.slow
-      : T.cap_pres !== undefined ? 'Pantalla ' + T.cap_pres + '/s · ' + T.conv + ' · ms: esperar ' + ms(T.cap_acq) + ' · procesar ' + ms(T.cap_down) + ' · gráfica ' + ms(T.gpu_map) + ' · copiar ' + ms(T.gpu_copy) + ' · codificar ' + ms(T.enc_ms) : '';
+      : T.cap_pres !== undefined ? 'Pantalla ' + T.cap_pres + '/s · ' + T.conv + ' · ms: esperar ' + ms(T.cap_acq) + ' · procesar ' + ms(T.cap_down) + ' · gráfica ' + ms(T.gpu_map) + ' · copiar ' + ms(T.gpu_copy) + ' · codificar ' + ms(T.enc_ms) + ' (esperando ' + ms(T.enc_wait) + ')' + (T.why ? ' · fast: ' + T.why : '') : '';
     $('#shWhy').hidden = !info; if (info) set('#shWhy', info);
     set('#shFps', s.fps + ' FPS');
     set('#shFpsN', s.fps <= 2 ? 'Pantalla quieta' : s.ph && s.ph.fps !== null ? 'móvil: ' + s.ph.fps + ' de ' + s.want : 'pedidos: ' + s.want);

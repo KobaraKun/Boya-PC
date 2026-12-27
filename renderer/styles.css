@@ -637,12 +637,12 @@ html[data-look="movil"] .ctrls .big { background: color-mix(in srgb, var(--accen
 .sh-c { min-width: 0; padding: 8px 11px; border-radius: 13px; background: rgba(var(--ink), .07); }
 .sh-c > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh-c span, .sh-c small { font-size: 11px; color: var(--muted); }
-.sh-why { display: block; margin: 7px 4px 0; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 7px 4px 0; font-size: 11px; line-height: 14px; color: var(--muted); overflow: hidden; }
 .panel.phone:has(.pb-file:not([hidden]), .pb-shared:not([hidden])) .sh-why { display: none; }
 .sh-c b { font-size: 13px; margin: 2px 0; font-variant-numeric: tabular-nums; }
 #island[data-mode="expanded"][data-panel="phone"][data-share="on"] { height: 424px; }
 #island[data-share="on"] .pb-list { max-height: 92px; }
-#island[data-share="on"] .sh-card:has(.sh-why:not([hidden])) ~ #pBoya .pb-list { max-height: 66px; }
+#island[data-share="on"] .sh-card:has(.sh-why:not([hidden])) ~ #pBoya .pb-list { max-height: 56px; }
 #island[data-share="on"] #pBoya:has(.pb-file:not([hidden]), .pb-shared:not([hidden])) .pb-list { display: none; }   /* sin sitio para todo: manda el envío en curso */
 html[data-look="movil"] .sh-c { background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; }
 html[data-look="movil"] .sh-stop { border-radius: 999px; }
