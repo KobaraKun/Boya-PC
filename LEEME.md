@@ -6,6 +6,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.33.0 — compartir pantalla (PC → móvil, solo ver)
+- Desde Boya Móvil, «Ver la pantalla del PC»: eliges pantalla y calidad (baja, media o alta) y el PC te pide permiso en una ventana **cada vez**. Mientras dura, el icono de Boya en la bandeja lo indica y tiene «Dejar de compartir la pantalla».
+- El vídeo (H.264, con la gráfica del PC si puede) va cifrado con la misma clave del enlace, solo por tu red. Se para solo si el móvil deja de responder.
+- Interruptor en Ajustes → Boya Móvil «Dejar que el móvil vea la pantalla del PC» (activado; aun así pide permiso cada vez).
+- Solo se ve: no se controla el PC desde el móvil. Las ventanas protegidas de Windows pueden verse en negro.
+
 ## 0.32.0 — energía desde el móvil, «Enviar a» y refuerzo de seguridad
 - **Móvil → PC:** bloquear, suspender y apagar (en 1 min, 15, 30, 60 o 120 min, con cancelar). Interruptor en Ajustes → Boya Móvil «Bloquear, suspender y apagar desde el móvil» (activado).
 - **Enviar a → Boya (enviar al móvil):** clic derecho sobre uno o varios archivos del Explorador → Enviar a. Se mandan al móvil de uno en uno. Se puede quitar en Ajustes. Solo en la versión instalada.

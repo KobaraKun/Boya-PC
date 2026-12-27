@@ -1,0 +1,160 @@
+// Compartir la pantalla del PC con el móvil (solo ver). Una ventana oculta captura y codifica (H.264 con WebCodecs);
+// aquí se guardan los últimos fotogramas y el móvil los va pidiendo por el enlace cifrado (scr-start / scr-pull / scr-stop).
+const path = require('path');
+
+const PROFILES = { low: { w: 960, fps: 20, bitrate: 1500000 }, mid: { w: 1280, fps: 30, bitrate: 4000000 }, high: { w: 1920, fps: 30, bitrate: 8000000 } };
+const SID_RE = /^[A-Za-z0-9]{8,32}$/;
+const IDLE_MS = 10000, ASK_MS = 40000, START_MS = 15000;
+
+/** Últimos fotogramas codificados. El primero que se guarda siempre es un fotograma clave, para poder empezar a decodificar desde él. */
+class FrameRing {
+  constructor(maxFrames = 90, maxBytes = 4 * 1024 * 1024) { this.maxFrames = maxFrames; this.maxBytes = maxBytes; this.frames = []; this.bytes = 0; this.seq = 0; this.waiters = []; }
+  push(k, ts, buf) {
+    this.frames.push({ s: ++this.seq, k: !!k, t: ts, b: buf }); this.bytes += buf.length;
+    while (this.frames.length && (this.frames.length > this.maxFrames || this.bytes > this.maxBytes || !this.frames[0].k)) this.bytes -= this.frames.shift().b.length;
+    const w = this.waiters; this.waiters = []; for (const f of w) f();
+  }
+  clear() { this.frames = []; this.bytes = 0; const w = this.waiters; this.waiters = []; for (const f of w) f(); }
+  /** Fotogramas con número mayor que `since`. Si el móvil va muy atrasado, salta al último fotograma clave (reset = true). */
+  pull(since, maxN = 40, maxBytes = 900 * 1024) {
+    const f = this.frames; if (!f.length) return { frames: [], reset: false, last: this.seq };
+    let i = 0, reset = false;
+    if (since <= 0 || since + 1 < f[0].s) { i = 0; reset = true; }
+    else { i = since + 1 - f[0].s; if (i >= f.length) return { frames: [], reset: false, last: this.seq }; }
+    if (f.length - i > 45) { let j = f.length - 1; while (j > i && !f[j].k) j--; if (f[j].k) { i = j; reset = true; } }
+    const out = []; let n = 0;
+    for (; i < f.length && out.length < maxN; i++) { if (out.length && n + f[i].b.length > maxBytes) break; out.push(f[i]); n += f[i].b.length; }
+    return { frames: out, reset, last: this.seq };
+  }
+  /** Espera (como mucho `ms`) a que haya algo posterior a `since`. */
+  wait(since, ms) {
+    if (this.seq > since) return Promise.resolve();
+    return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); res(); } this.waiters.push(done); });
+  }
+}
+
+class ScreenShare {
+  /** d: { ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog, enabled(), toast(t), active(bool) } */
+  constructor(d) {
+    this.d = d; this.ring = new FrameRing(); this.sid = ''; this.state = 'idle'; this.win = null; this.cfg = null; this.err = '';
+    this.lastPull = 0; this.timer = null; this.askAbort = null; this.startTimer = null; this.gen = 0;
+    const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
+    d.ipcMain.on('cap-cfg', (e, m) => {
+      if (!own(e) || !m || typeof m !== 'object' || this.state !== 'starting') return;
+      if (!['h264', 'vp8'].includes(m.codec) || !Number.isInteger(m.w) || !Number.isInteger(m.h)) return;
+      clearTimeout(this.startTimer); this.cfg = { codec: m.codec, w: m.w, h: m.h }; this.state = 'ok'; this.lastPull = Date.now();
+      this.d.active(true);
+    });
+    d.ipcMain.on('cap-chunk', (e, m) => {
+      if (!own(e) || this.state !== 'ok' || !m || !(m.d instanceof Uint8Array) || m.d.length === 0 || m.d.length > 1.5 * 1024 * 1024) return;
+      this.ring.push(m.k === true, Number.isFinite(m.ts) ? m.ts : 0, Buffer.from(m.d));
+    });
+    d.ipcMain.on('cap-err', (e, msg) => { if (own(e)) this._fail(String(msg || 'error').slice(0, 120)); });
+  }
+
+  async screens() {
+    const ds = this.d.screen.getAllDisplays(), prim = this.d.screen.getPrimaryDisplay().id;
+    return ds.slice(0, 8).map((x, i) => {
+      const w = Math.round(x.size.width * x.scaleFactor), h = Math.round(x.size.height * x.scaleFactor);
+      return { i, id: String(x.id), n: `Pantalla ${i + 1}${x.id === prim ? ' (principal)' : ''}`, w, h };
+    });
+  }
+
+  async handle(msg, peer) {
+    const t = msg.type;
+    if (t === 'scr-info') return { screens: (await this.screens()).map(s => [s.i, s.n, s.w, s.h]), on: this.d.enabled(), busy: this.state === 'ok' || this.state === 'starting' || this.state === 'asking' };
+    if (typeof msg.sid !== 'string' || !SID_RE.test(msg.sid)) return null;
+    if (t === 'scr-start') return this._start(msg, peer);
+    if (msg.sid !== this.sid) return { state: 'end' };
+    if (t === 'scr-stop') { this.stop('El móvil dejó de ver la pantalla'); return { state: 'end' }; }
+    if (t === 'scr-pull') {
+      if (this.state === 'asking' || this.state === 'starting') return { state: 'wait' };
+      if (this.state !== 'ok') return { state: this.state === 'deny' ? 'deny' : 'end', err: this.err };
+      this.lastPull = Date.now();
+      if (msg.key === true) this._key();
+      const since = Number.isInteger(msg.seq) ? msg.seq : 0;
+      await this.ring.wait(since, 300);
+      if (this.state !== 'ok') return { state: 'end' };
+      const r = this.ring.pull(since);
+      return { state: 'ok', reset: r.reset, last: r.last, frames: r.frames.map(f => ({ s: f.s, k: f.k ? 1 : 0, t: f.t, d: f.b.toString('base64') })) };
+    }
+    return null;
+  }
+
+  async _start(msg, peer) {
+    if (!this.d.enabled()) return { state: 'deny', err: 'off' };
+    if (msg.sid === this.sid && this.state !== 'idle') return this._status();
+    if (msg.sid === this.sid) return { state: this.state === 'deny' ? 'deny' : 'end', err: this.err };
+    this.stop(null);
+    const screens = await this.screens(), mon = screens.find(s => s.i === msg.mon) || screens[0];
+    if (!mon) return { state: 'err', err: 'screens' };
+    const p = PROFILES[msg.q] || PROFILES.mid;
+    const w = Math.max(2, Math.min(p.w, mon.w) & ~1), h = Math.max(2, Math.round(w * mon.h / mon.w) & ~1);
+    this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring.clear();
+    const gen = ++this.gen, ab = new AbortController(); this.askAbort = ab;
+    this.d.toast({ title: 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
+    const timer = setTimeout(() => ab.abort(), ASK_MS);
+    this.d.dialog.showMessageBox({
+      type: 'question', title: 'Boya', buttons: ['Permitir', 'Rechazar'], defaultId: 1, cancelId: 1, noLink: true, signal: ab.signal,
+      message: `«${peer || 'El móvil'}» quiere ver la pantalla de este PC`,
+      detail: 'Verá todo lo que haya en esa pantalla, incluidos mensajes y contraseñas. Puedes parar cuando quieras desde el icono de Boya.'
+    }).then(r => r.response === 0, () => false).then(ok => {
+      clearTimeout(timer);
+      if (gen !== this.gen || this.state !== 'asking') return;
+      if (!ok) { this.state = 'deny'; this.err = 'deny'; return; }
+      this._launch(mon, w, h, p);
+    });
+    return { state: 'wait' };
+  }
+
+  _status() {
+    if (this.state === 'ok') return { state: 'ok', ...this.cfg };
+    if (this.state === 'asking' || this.state === 'starting') return { state: 'wait' };
+    return { state: this.state === 'deny' ? 'deny' : 'err', err: this.err };
+  }
+
+  async _launch(mon, w, h, p) {
+    this.state = 'starting';
+    const gen = this.gen;
+    try {
+      const srcs = await this.d.desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+      const src = srcs.find(s => s.display_id === mon.id) || srcs[mon.i] || srcs[0];
+      if (gen !== this.gen) return;
+      if (!src) return this._fail('No se pudo capturar la pantalla');
+      const ses = this.d.session.fromPartition('boya-capture');
+      ses.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));
+      ses.setPermissionCheckHandler((_wc, perm) => perm === 'media');
+      const win = new this.d.BrowserWindow({
+        show: false, width: 320, height: 240, skipTaskbar: true, focusable: false,
+        webPreferences: { preload: path.join(__dirname, 'capture-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, backgroundThrottling: false, session: ses }
+      });
+      this.win = win;
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.webContents.on('will-navigate', e => e.preventDefault());
+      win.webContents.on('render-process-gone', () => this._fail('Se cerró la captura'));
+      win.webContents.once('did-finish-load', () => { if (!win.isDestroyed()) win.webContents.send('cap-start', { sourceId: src.id, w, h, fps: p.fps, bitrate: p.bitrate }); });
+      await win.loadFile(path.join(__dirname, 'renderer', 'capture.html'));
+      this.startTimer = setTimeout(() => this._fail('La captura no arrancó'), START_MS);
+      this.timer = setInterval(() => { if (this.state === 'ok' && Date.now() - this.lastPull > IDLE_MS) this.stop('El móvil dejó de responder'); }, 2000);
+    } catch (e) { this._fail('No se pudo iniciar la captura'); }
+  }
+
+  _key() { if (this.win && !this.win.isDestroyed()) this.win.webContents.send('cap-key'); }
+
+  _fail(msg) { if (this.state === 'idle') return; const was = this.state, sid = this.sid; this.stop(null); this.state = 'err'; this.err = msg; this.sid = sid; if (was === 'ok' || was === 'starting') this.d.toast({ title: 'Pantalla compartida: error', text: msg, icon: '⚠', ms: 6000 }); }
+
+  stop(why) {
+    const was = this.state;
+    this.gen++;
+    clearInterval(this.timer); clearTimeout(this.startTimer); this.timer = null;
+    if (this.askAbort) { try { this.askAbort.abort(); } catch {} this.askAbort = null; }
+    const w = this.win; this.win = null;
+    if (w && !w.isDestroyed()) { try { w.webContents.send('cap-stop'); } catch {} setTimeout(() => { try { if (!w.isDestroyed()) w.destroy(); } catch {} }, 400); }
+    this.ring.clear(); this.state = 'idle'; this.sid = ''; this.cfg = null;
+    if (was === 'ok' || was === 'starting') { this.d.active(false); if (why) this.d.toast({ title: 'Pantalla compartida terminada', text: why, icon: '🖥', ms: 4000 }); }
+  }
+
+  isActive() { return this.state === 'ok' || this.state === 'starting'; }
+}
+
+module.exports = { ScreenShare, FrameRing, PROFILES };

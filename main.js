@@ -15,6 +15,7 @@ const { LinkServer, newKey, parseKey, pairPayload, lanHosts, DEFAULT_PORT: LINK_
 const crypto = require('crypto');
 const { FileOffers } = require('./files');
 const { FileIn } = require('./filesin');
+const { ScreenShare } = require('./screenshare');
 
 let lastMedia = null; // última lectura de música (para el diagnóstico)
 const W = 760;
@@ -25,6 +26,7 @@ const bridge = new MediaBridge();
 const ntfy = new NtfyClient();
 let lastBridge = { state: 'starting', fails: 0, detail: '' };
 let rebuildMenu = () => {};
+let screenSharing = false, stopScreenShare = () => {};
 const INDEX_URL = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
 
 // Seguridad: solo la ventana de la propia isla puede enviar órdenes al proceso principal.
@@ -366,6 +368,7 @@ function settings() {
     remoteAct: c.remoteAct !== false,
     acceptFiles: c.acceptFiles !== false,
     remotePower: c.remotePower !== false,
+    screenShare: c.screenShare !== false,
     sendToMenu: c.sendToMenu !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
@@ -457,6 +460,7 @@ function cleanPatch(p) {
   if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
   if (typeof p.acceptFiles === 'boolean') o.acceptFiles = p.acceptFiles;
   if (typeof p.remotePower === 'boolean') o.remotePower = p.remotePower;
+  if (typeof p.screenShare === 'boolean') o.screenShare = p.screenShare;
   if (typeof p.sendToMenu === 'boolean') o.sendToMenu = p.sendToMenu;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
@@ -1311,6 +1315,14 @@ app.whenReady().then(() => {
     }
     incoming.abort(msg); if (fileIn && fileIn.state === 'going') fileInState('fail'); return {};
   };
+  const screenShare = new ScreenShare({
+    ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog,
+    enabled: () => settings().screenShare !== false,
+    toast: t => send('toast', t),
+    active: on => { screenSharing = on; if (tray) tray.setToolTip(on ? 'Boya · compartiendo la pantalla con el móvil' : 'Boya'); rebuildMenu(); }
+  });
+  stopScreenShare = why => screenShare.stop(why);
+  link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);
   link.fileHandler = async msg => {
     if (msg.type === 'fget') {
       const r = await fileOffers.read({ fid: msg.fid, off: msg.off, len: msg.len });
@@ -1660,6 +1672,7 @@ app.whenReady().then(() => {
     return Menu.buildFromTemplate([
       { label: 'Mostrar / ocultar Boya (' + (c.keys.toggle ? c.keys.toggle.replace('Control', 'Ctrl') : 'sin atajo') + ')', click: () => send('toggle') },
       { label: 'Abrir ajustes', click: () => send('open-panel', 'settings') },
+      ...(screenSharing ? [{ label: 'Dejar de compartir la pantalla', click: () => stopScreenShare('Lo paraste desde el icono de Boya') }] : []),
       { type: 'separator' },
       { label: 'Tamaño', submenu: [
         ['Pequeño (85 %)', 0.85], ['Normal (100 %)', 1], ['Grande (120 %)', 1.2], ['Muy grande (140 %)', 1.4]
@@ -1695,5 +1708,5 @@ app.whenReady().then(() => {
   tray.setContextMenu(buildMenu());
 });
 
-app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
+app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} try { stopScreenShare(null); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
 app.on('window-all-closed', () => app.quit());

@@ -1396,6 +1396,7 @@
       setList.append(row('Dejar que el móvil controle el PC', sw(ST.remoteAct !== false, v => save({ remoteAct: v }))));
       setList.append(row('Bloquear, suspender y apagar desde el móvil', sw(ST.remotePower !== false, v => save({ remotePower: v }))));
       setList.append(row('Menú «Enviar a» del Explorador (Boya → móvil)', sw(ST.sendToMenu !== false, v => save({ sendToMenu: v }))));
+      setList.append(row('Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)', sw(ST.screenShare !== false, v => save({ screenShare: v }))));
       setList.append(row('Aceptar archivos del móvil', sw(ST.acceptFiles !== false, v => save({ acceptFiles: v }))));
       setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
       setList.append(row('Avisar al móvil: temperatura alta', sw(ST.pcAlertTemp !== false, v => save({ pcAlertTemp: v }))));

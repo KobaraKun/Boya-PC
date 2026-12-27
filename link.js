@@ -77,7 +77,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null;
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null;
     this.lastSeen = 0; this.count = 0; this.ids = new Map(); this.big = 0; this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -235,6 +235,17 @@ class LinkServer extends EventEmitter {
         const ih = this.inHandler;
         if (!ih || !['fput-start', 'fput', 'fput-end', 'fput-abort'].includes(msg.type)) return this._reply(res, 400);
         Promise.resolve().then(() => ih(msg)).then(out => {
+          if (!out || typeof out !== 'object') return this._reply(res, 400);
+          if (changed || !wasOnline) this.emit('status', this.status());
+          this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
+        }).catch(() => this._reply(res, 400));
+        return;
+      } else if (typeof msg.type === 'string' && msg.type.startsWith('scr-')) {
+        // Pantalla del PC en el móvil: fotogramas cifrados que el móvil va pidiendo. Tampoco cuenta para el límite de ritmo.
+        const h = this.hits.get(ip); if (h && h.length) h.pop();
+        const sh = this.scrHandler;
+        if (!sh || !['scr-info', 'scr-start', 'scr-pull', 'scr-stop'].includes(msg.type)) return this._reply(res, 400);
+        Promise.resolve().then(() => sh(msg, clean(msg.name, 40))).then(out => {
           if (!out || typeof out !== 'object') return this._reply(res, 400);
           if (changed || !wasOnline) this.emit('status', this.status());
           this._reply(res, 200, seal(this.key, { ok: true, name: os.hostname().slice(0, 30), t: now, ...out }, AAD_RES));
