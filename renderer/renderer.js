@@ -794,8 +794,12 @@
     const was = !!S.share; S.share = s || null;
     const box = $('#pbShare'); box.hidden = !s; island.dataset.share = s ? 'on' : 'off';
     if (was !== !!s) tick();
+    island.dataset.ctl = s && s.ctl ? 'on' : 'off';
     if (!s) return;
     const min = Math.floor((Date.now() - s.since) / 60000), set = (id, t) => { const e = $(id); if (e.dataset.es !== t) { e.dataset.es = t; e.textContent = t; e.title = t; i18n(e); } };
+    set('#cShareT', s.ctl ? 'Controlando desde el móvil' : 'Compartiendo pantalla');
+    set('#shTitle', s.ctl ? (s.ctlPaused ? 'En pausa: estás usando tú el PC' : 'Controlando desde el móvil') : 'Compartiendo la pantalla');
+    $('#shCtl').hidden = !s.ctl;
     set('#shWho', [s.peer || 'Móvil', s.mon, min < 1 ? 'desde ahora' : 'desde hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min')].join(' · '));
     const gpu = (s.gpu || (s.enc === 'nvenc' ? 'NVIDIA' : s.enc === 'amf' ? 'AMD' : '')).replace(/\((TM|R)\)/gi, '').replace(/\s+Laptop GPU$/i, '').replace(/\s+/g, ' ').trim();
     const late = Date.now() - s.since > 15000;
@@ -810,6 +814,7 @@
     set('#shVid', s.w + ' × ' + s.h);
     set('#shVidN', String(s.mbps).replace('.', ',') + ' Mbps');
   }
+  $('#shCtl').addEventListener('click', () => { api.controlStop(); });
   $('#shStop').addEventListener('click', () => { api.shareStop(); });
   api.onShare(paintShare);
   api.shareGet().then(s => { if (s && s.since) paintShare(s); }).catch(() => {});
@@ -1426,6 +1431,7 @@
       setList.append(row('Bloquear, suspender y apagar desde el móvil', sw(ST.remotePower !== false, v => save({ remotePower: v }))));
       setList.append(row('Menú «Enviar a» del Explorador (Boya → móvil)', sw(ST.sendToMenu !== false, v => save({ sendToMenu: v }))));
       setList.append(row('Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)', sw(ST.screenShare !== false, v => save({ screenShare: v }))));
+      setList.append(row('Usar el ratón y el teclado desde el móvil (lo aceptas aquí cada vez)', sw(ST.remoteControl === true, v => save({ remoteControl: v }))));
       setList.append(row('Dejar que el móvil enseñe su pantalla en este PC', sw(ST.phoneView !== false, v => save({ phoneView: v }))));
       setList.append(row('Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
       setList.append(row('Aceptar archivos del móvil', sw(ST.acceptFiles !== false, v => save({ acceptFiles: v }))));

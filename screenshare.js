@@ -40,6 +40,7 @@ class ScreenShare {
     this.d = d; this.ring = new FrameRing(); this.sid = ''; this.state = 'idle'; this.win = null; this.cfg = null; this.err = '';
     this.lastPull = 0; this.timer = null; this.askAbort = null; this.startTimer = null; this.gen = 0;
     this.out = null; this.pingTimer = null; this.lastSend = 0; this.skip = false; this.phone = null;
+    this.ctl = this.ctlAsk = false; this.monRect = null;
     this.fast = d.fast || null; this.enc = ''; this.slowWhy = '';
     this.sent = []; this.hw = ''; this.since = 0; this.peer = ''; this.monName = '';
     const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
@@ -47,6 +48,7 @@ class ScreenShare {
       if (!own(e) || !m || typeof m !== 'object' || this.state !== 'starting') return;
       if (!['h264', 'vp8'].includes(m.codec) || !Number.isInteger(m.w) || !Number.isInteger(m.h)) return;
       clearTimeout(this.startTimer); this.cfg = { codec: m.codec, w: m.w, h: m.h }; this.state = 'ok'; this.lastPull = Date.now();
+      this._granted();
       this.hw = m.hw === true ? 'hw' : m.hw === false ? 'sw' : ''; this.since = Date.now(); this.sent = [];
       this.d.active(true);
     });
@@ -93,7 +95,7 @@ class ScreenShare {
 
   async handle(msg, peer) {
     const t = msg.type;
-    if (t === 'scr-info') return { screens: (await this.screens()).map(s => [s.i, s.n, s.w, s.h]), on: this.d.enabled(), busy: this.state === 'ok' || this.state === 'starting' || this.state === 'asking' };
+    if (t === 'scr-info') return { screens: (await this.screens()).map(s => [s.i, s.n, s.w, s.h]), on: this.d.enabled(), ctl: !!(this.d.control && this.d.control.d.enabled() && this.d.control.available()), busy: this.state === 'ok' || this.state === 'starting' || this.state === 'asking' };
     if (typeof msg.sid !== 'string' || !SID_RE.test(msg.sid)) return null;
     if (t === 'scr-start') return this._start(msg, peer);
     if (msg.sid !== this.sid) return { state: 'end' };
@@ -130,19 +132,21 @@ class ScreenShare {
     const p = { w: base.w, fps, bitrate: Math.round(base.bitrate * Math.max(1, Math.pow(fps / 30, 0.7))) };
     const w = Math.max(2, Math.min(p.w, mon.w) & ~1), h = Math.max(2, Math.round(w * mon.h / mon.w) & ~1);
     this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring = new FrameRing(Math.max(90, fps * 3), 8 * 1024 * 1024, Math.max(45, fps));
-    this.rate = p.bitrate; this.phone = null;
+    this.rate = p.bitrate; this.phone = null; this.ctl = false; this.monRect = mon.rect;
+    const wantCtl = msg.ctl === true && !!this.d.control && this.d.control.d.enabled() && this.d.control.available() && !!mon.rect;
     this.fps = fps; this.peer = String(peer || '').slice(0, 40); this.monName = mon.n;
     const gen = ++this.gen, ab = new AbortController(); this.askAbort = ab;
     this.d.toast({ title: 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
     const timer = setTimeout(() => ab.abort(), ASK_MS);
-    this.d.dialog.showMessageBox({
+    (wantCtl ? this.d.asker.ask(peer, ab.signal).then(a => (a === 'no' ? false : a)) : this.d.dialog.showMessageBox({
       type: 'question', title: 'Boya', buttons: ['Permitir', 'Rechazar'], defaultId: 1, cancelId: 1, noLink: true, signal: ab.signal,
       message: `«${peer || 'El móvil'}» quiere ver la pantalla de este PC`,
       detail: 'Verá todo lo que haya en esa pantalla, incluidos mensajes y contraseñas. Puedes parar cuando quieras desde el icono de Boya.'
-    }).then(r => r.response === 0, () => false).then(ok => {
+    }).then(r => r.response === 0, () => false)).then(ok => {
       clearTimeout(timer);
       if (gen !== this.gen || this.state !== 'asking') return;
       if (!ok) { this.state = 'deny'; this.err = 'deny'; return; }
+      this.ctlAsk = ok === 'control';   // aquí ya se sabe que la respuesta es de esta sesión
       this.enc = ''; this.slowWhy = ''; this.state = 'starting';
       this.timer = setInterval(() => { if (this.state === 'ok' && Date.now() - this.lastPull > IDLE_MS) this.stop('El móvil dejó de responder'); }, 2000);
       if (this.fast && mon.rect && !mon.rot && this.fast.available()) this._launchFast(mon, w, h, p);
@@ -155,15 +159,18 @@ class ScreenShare {
   _launchFast(mon, w, h, p) {
     const gen = this.gen, mine = () => gen === this.gen;
     this.fast.start({ x: mon.rect.x, y: mon.rect.y, w, h, fps: p.fps, bitrate: p.bitrate, nvidiaFirst: this.d.nvidiaFirst ? this.d.nvidiaFirst() : true }, {
-      start: i => { if (!mine()) return; this.enc = i.enc; this.hw = 'hw'; this.cfg = { codec: 'h264', w, h }; this.state = 'ok'; this.lastPull = this.since = Date.now(); this.sent = []; this.d.active(true); },
+      start: i => { if (!mine()) return; this.enc = i.enc; this.hw = 'hw'; this.cfg = { codec: 'h264', w, h }; this.state = 'ok'; this._granted(); this.lastPull = this.since = Date.now(); this.sent = []; this.d.active(true); },
       frame: (key, buf, pts) => { if (mine() && this.state === 'ok' && buf.length <= 1.5 * 1024 * 1024) this._frame(key, Math.round(pts), buf); },
       fail: why => { if (!mine()) return; this.slowWhy = why; this._launch(mon, w, h, p); },
       lost: why => { if (mine()) { console.error('[captura] perdida:', why); this.stop('No se pudo seguir capturando la pantalla'); } }
     });
   }
 
+  /** Se aceptó controlar: el permiso vale para esta sesión y se da cuando ya se ve la pantalla. */
+  _granted() { if (this.ctlAsk && this.d.control) { this.ctl = true; this.d.control.grant(this.sid); } this.ctlAsk = false; }
+
   _status() {
-    if (this.state === 'ok') return { state: 'ok', ...this.cfg };
+    if (this.state === 'ok') return { state: 'ok', ...this.cfg, ctl: this.ctl };
     if (this.state === 'asking' || this.state === 'starting') return { state: 'wait' };
     return { state: this.state === 'deny' ? 'deny' : 'err', err: this.err };
   }
@@ -202,6 +209,7 @@ class ScreenShare {
     this.gen++;
     clearInterval(this.timer); clearTimeout(this.startTimer); this.timer = null;
     if (this.askAbort) { try { this.askAbort.abort(); } catch {} this.askAbort = null; }
+    this.ctl = this.ctlAsk = false; if (this.d.control) this.d.control.stop(null);
     if (this.fast) this.fast.stop();
     const o = this.out; this.out = null; clearInterval(this.pingTimer); if (o) { o.send(4, 0, 0, null); o.close(); }
     const w = this.win; this.win = null;

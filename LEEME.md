@@ -6,6 +6,14 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.40.0 — controlar el PC desde el móvil (con Boya Móvil 1.19)
+- Mientras ves la pantalla del PC en el móvil puedes usar el ratón y el teclado. Está **apagado de serie**: se enciende en el PC, en Ajustes → Boya Móvil → «Usar el ratón y el teclado desde el móvil».
+- El PC pregunta **cada vez**: «Ver y controlar», «Solo ver» o «Rechazar». «Ver y controlar» tarda 3 segundos en poder pulsarse, y cada permiso vale para una sola conexión. No hay modo desatendido.
+- **Si usas tú el ratón o el teclado, mandas tú**: el móvil queda en pausa hasta que pares. Para cortarlo: `Ctrl + Alt + F12`, el botón «Cortar control» de la isla, el icono de Boya o el móvil. También se corta solo al bloquear o suspender el PC, al cambiar de pantalla, tras 5 minutos sin usarlo o si se pierde la conexión.
+- El móvil no puede tocar las ventanas de Boya (ni sus permisos ni sus ajustes), ni la pantalla de bloqueo, ni las ventanas de administrador. Si Boya está abierta como administrador, el control no funciona.
+- Ten en cuenta que, mientras dure, quien tenga el móvil en la mano puede hacer en el PC casi lo mismo que tú.
+- El ratón y el teclado los mueve `bin/boya-control.exe`; su código y cómo compilarlo están en `control/`.
+
 ## 0.39.0 — ver la pantalla del móvil en el PC (con Boya Móvil 1.18)
 - Pestaña Móvil → **Ver pantalla**: el móvil recibe un aviso, lo tocas, das el permiso de Android y se abre una ventana en el PC. También se puede empezar desde el móvil con «Enseñar mi móvil al PC».
 - Solo se ve: desde el PC no se controla el móvil. La ventana tiene la forma del móvil, gira con él, y al pasar el ratón salen «Siempre encima» y «Pantalla completa» (F11). Al cerrarla, el móvil deja de compartir.

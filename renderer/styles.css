@@ -646,3 +646,6 @@ html[data-look="movil"] .ctrls .big { background: color-mix(in srgb, var(--accen
 #island[data-share="on"] #pBoya:has(.pb-file:not([hidden]), .pb-shared:not([hidden])) .pb-list { display: none; }   /* sin sitio para todo: manda el envío en curso */
 html[data-look="movil"] .sh-c { background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; }
 html[data-look="movil"] .sh-stop { border-radius: 999px; }
+#island[data-mode="compact"][data-idle="true"][data-ctl="on"] { width: 262px; }
+#island[data-mode="compact"][data-idle="true"][data-ctl="on"][data-wclock="on"] { width: 290px; }
+#island[data-mode="compact"][data-idle="true"][data-ctl="on"][data-clock="off"] { width: 222px; }

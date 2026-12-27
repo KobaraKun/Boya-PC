@@ -17,6 +17,8 @@ const { FileOffers } = require('./files');
 const { FileIn } = require('./filesin');
 const { ScreenShare } = require('./screenshare');
 const { PhoneView } = require('./phoneview');
+const { Control } = require('./control');
+const { Asker } = require('./ask');
 const { EncWatcher } = require('./encwatch');
 const { FastCap } = require('./fastcap');
 
@@ -29,7 +31,9 @@ const bridge = new MediaBridge();
 const ntfy = new NtfyClient();
 let lastBridge = { state: 'starting', fails: 0, detail: '' };
 let rebuildMenu = () => {};
-let screenSharing = false, stopScreenShare = () => {}, phoneView = null;
+let screenSharing = false, stopScreenShare = () => {}, phoneView = null, control = null;
+// Mientras el móvil controla el PC, los clics atraviesan las ventanas de Boya (salvo que uses tú el ratón): así no puede tocar sus ajustes
+let ctlGuard = false, wantIgnore = true;
 const INDEX_URL = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
 
 // Seguridad: solo la ventana de la propia isla puede enviar órdenes al proceso principal.
@@ -374,6 +378,7 @@ function settings() {
     screenShare: c.screenShare !== false,
     screenGpu: c.screenGpu !== false,
     phoneView: c.phoneView !== false,
+    remoteControl: c.remoteControl === true,   // controlar el PC desde el móvil: apagado de serie
     sendToMenu: c.sendToMenu !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
@@ -468,6 +473,7 @@ function cleanPatch(p) {
   if (typeof p.screenShare === 'boolean') o.screenShare = p.screenShare;
   if (typeof p.screenGpu === 'boolean') o.screenGpu = p.screenGpu;
   if (typeof p.phoneView === 'boolean') o.phoneView = p.phoneView;
+  if (typeof p.remoteControl === 'boolean') o.remoteControl = p.remoteControl;
   if (typeof p.sendToMenu === 'boolean') o.sendToMenu = p.sendToMenu;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
@@ -528,6 +534,7 @@ function applySettings(raw) {
     if (hasDuplicateKeys(patch.keys)) return { error: 'Dos atajos no pueden usar la misma combinación.', settings: settings() };
   }
   writeCfg({ ...cur, ...patch });
+  if (patch.remoteControl === false && control) control.stop('Lo has desactivado en Ajustes');
   if (patch.phoneView === false && phoneView) phoneView.stop('Has desactivado ver la pantalla del móvil');
   if (patch.screenShare === false) stopScreenShare('Has desactivado ver la pantalla del PC');
   if (patch.keys) {
@@ -1179,6 +1186,7 @@ function registerIpcExtras() {
     if (!j || (j.boya !== 1 && j.islet !== 1) || !j.settings || typeof j.settings !== 'object') return { error: 'No es un archivo de ajustes de Boya.' };
     const s = j.settings, cur = readCfg();
     const patch = cleanPatch(s);
+    delete patch.remoteControl;                        // ni encender el control desde el móvil
     delete patch.updateRepo; delete patch.mobileRepo; // un archivo ajeno no puede cambiar de dónde se actualiza Boya
     if (patch.keys) {
       patch.keys = { ...DEFAULT_KEYS, ...patch.keys };
@@ -1333,11 +1341,23 @@ app.whenReady().then(() => {
   // Aviso en la isla mientras se comparte: datos del vídeo y qué gráfica codifica (se recuerda la última vista; el porcentaje va cambiando)
   let encInfo = null, shareTimer = null;
   const encWatch = new EncWatcher(m => { encInfo = { name: m.name || (encInfo && encInfo.name) || '', util: m.util, seen: m.util !== null || !!(encInfo && encInfo.seen) }; });
-  const shareInfo = () => { const s = screenShare.stats(); return s ? { ...s, gpu: encInfo ? encInfo.name : '', util: encInfo ? encInfo.util : null } : null; };
+  const shareInfo = () => { const s = screenShare.stats(); return s ? { ...s, gpu: encInfo ? encInfo.name : '', util: encInfo ? encInfo.util : null, ctl: control.on, ctlPaused: control.isPaused } : null; };
   const pushShare = () => send('share', shareInfo());
-  ipcMain.handle('share-get', () => shareInfo());
-  ipcMain.handle('share-stop', () => { screenShare.stop('Lo paraste desde la isla'); return true; });
+  ipcHandle('share-get', () => shareInfo());
+  ipcHandle('share-stop', () => { screenShare.stop('Lo paraste desde la isla'); return true; });
+  const guard = () => {
+    ctlGuard = !!(control && control.on && !control.isPaused);
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
+    for (const r of docks.values()) if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(r.wantIgnore !== false || ctlGuard, { forward: true });
+  };
+  control = new Control({ enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, toast: t => send('toast', t) });
+  link.ctlHandler = (msg, conn) => control.accept(msg, conn);
+  ipcHandle('control-stop', () => { control.stop('Lo has cortado desde la isla'); return true; });
+  screen.on('display-metrics-changed', (_e, _d, ch) => { if (ch.some(x => x !== 'workArea')) control.stop('Ha cambiado la pantalla'); });
+  for (const ev of ['display-added', 'display-removed']) screen.on(ev, () => control.stop('Ha cambiado la pantalla'));
+  if (powerMonitor) for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => control.stop('El PC se ha bloqueado'));
   const screenShare = new ScreenShare({
+    control, asker: new Asker({ ipcMain, BrowserWindow, screen }),
     ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog,
     enabled: () => settings().screenShare !== false,
     fast: new FastCap(), nvidiaFirst: () => settings().screenGpu !== false,
@@ -1432,7 +1452,8 @@ app.whenReady().then(() => {
   startNotifyServer();
 
   ipcOn('ignore-mouse', (_e, ignore) => {
-    if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true });
+    wantIgnore = !!ignore;
+    if (win) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
   });
   const CMDS = new Set(['vol', 'mute', 'playpause', 'next', 'prev', 'seek', 'device', 'bright', 'wifi', 'bt', 'appson', 'appvol', 'appmute']);
   ipcOn('cmd', (_e, name, arg) => {
@@ -1572,7 +1593,7 @@ app.whenReady().then(() => {
     const r = dockRec(e); if (!r) throw new Error('No autorizado');
     return { cfg: dockCfg(), items: await dockModel(r.id) };
   });
-  dockOn('dock-ignore', (r, v) => { if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(!!v, { forward: true }); });
+  dockOn('dock-ignore', (r, v) => { r.wantIgnore = !!v; if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(!!v || ctlGuard, { forward: true }); });
   const openFav = p => shell.openPath(p).then(err => { if (err) console.error('No se pudo abrir:', err); });
   const winAct = (cmd, h) => { dockWatch.send(cmd + ' ' + h); };
   const findItem = async (r, key) => (typeof key === 'string' ? (await dockModel(r.id)).find(i => i.key === key) : null);
@@ -1705,6 +1726,7 @@ app.whenReady().then(() => {
       { label: 'Mostrar / ocultar Boya (' + (c.keys.toggle ? c.keys.toggle.replace('Control', 'Ctrl') : 'sin atajo') + ')', click: () => send('toggle') },
       { label: 'Abrir ajustes', click: () => send('open-panel', 'settings') },
       ...(phoneView && phoneView.isActive() ? [{ label: 'Cerrar la pantalla del móvil', click: () => phoneView.stop(null) }] : []),
+      ...(control && control.on ? [{ label: 'Cortar el control desde el móvil', click: () => control.stop('Lo has cortado desde el icono de Boya') }] : []),
       ...(screenSharing ? [{ label: 'Dejar de compartir la pantalla', click: () => stopScreenShare('Lo paraste desde el icono de Boya') }] : []),
       { type: 'separator' },
       { label: 'Tamaño', submenu: [

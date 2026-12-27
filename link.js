@@ -77,7 +77,7 @@ const POLL_MS = 25000, ONLINE_MS = 50000, CMD_TTL_MS = 2 * 60 * 1000, MAX_CMDS =
 class LinkServer extends EventEmitter {
   constructor() {
     super();
-    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null; this.streamHandler = null; this.upHandler = null; this.ups = new Set();
+    this.server = null; this.key = null; this.port = DEFAULT_PORT; this.error = ''; this.cfgHandler = null; this.actHandler = null; this.fileHandler = null; this.inHandler = null; this.scrHandler = null; this.streamHandler = null; this.upHandler = null; this.ctlHandler = null; this.ups = new Set();
     this.lastSeen = 0; this.count = 0; this.ids = new Map(); this.big = 0; this.hits = new Map();
     this.phone = { bat: -1, chg: false, ring: false, lastPoll: 0 };
     this.cmds = []; this.waiting = null;
@@ -190,27 +190,29 @@ class LinkServer extends EventEmitter {
     const ip = socket.remoteAddress || '', bye = code => { try { socket.end(`HTTP/1.1 ${code} \r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch {} setTimeout(() => socket.destroy(), 1000).unref(); };
     socket.on('error', () => {});
     if (!isPrivateIp(ip)) return bye(403);
-    if (req.method !== 'POST' || req.url !== '/boya/v1' || String(req.headers.upgrade).toLowerCase() !== 'boya-up' || !this.key || !this.upHandler) return bye(400);
+    if (req.method !== 'POST' || req.url !== '/boya/v1' || String(req.headers.upgrade).toLowerCase() !== 'boya-up' || !this.key) return bye(400);
     if (this._limited(ip, false)) return bye(429);
-    const key = this.key; let buf = Buffer.alloc(0), conn = null, aadIn = null, lastSeq = 0, dead = false;
+    const key = this.key; let buf = Buffer.alloc(0), conn = null, aadIn = null, lastSeq = 0, dead = false, maxRec = 0;
     socket.setNoDelay(true); this.ups.add(socket);
     const hello = setTimeout(() => socket.destroy(), 5000);
     const parse = () => {
       while (!dead && buf.length >= 4) {
         const len = buf.readUInt32BE(0);
-        if (len > (conn ? 3 * 1024 * 1024 : 8192) || len < 16) { dead = true; if (!conn) { this._limited(ip, true); return bye(400); } return socket.destroy(); }
+        if (len > (conn ? maxRec : 8192) || len < 16) { dead = true; if (!conn) { this._limited(ip, true); return bye(400); } return socket.destroy(); }
         if (buf.length < 4 + len) return;
         const rec = buf.subarray(4, 4 + len); buf = buf.subarray(4 + len);
         if (!conn) {
           clearTimeout(hello);
           let msg; try { msg = open(key, rec.toString('ascii'), AAD_REQ); } catch { dead = true; this._limited(ip, true); return bye(401); }
-          if (!this._fresh(msg, Date.now()) || msg.type !== 'scr-up' || typeof msg.sid !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(msg.sid)) { dead = true; this._limited(ip, true); return bye(400); }
-          aadIn = Buffer.from('boya-v1-u|' + msg.sid); const aadOut = Buffer.from('boya-v1-d|' + msg.sid); let seqOut = 0;
+          if (!this._fresh(msg, Date.now()) || !['scr-up', 'scr-ctl'].includes(msg.type) || typeof msg.sid !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(msg.sid)) { dead = true; this._limited(ip, true); return bye(400); }
+          // vídeo que sube (u/d) y control del PC (c/e): etiquetas distintas para que un registro de uno no valga en el otro
+          const ctl = msg.type === 'scr-ctl', handler = ctl ? this.ctlHandler : this.upHandler; maxRec = ctl ? 2048 : 3 * 1024 * 1024;
+          aadIn = Buffer.from((ctl ? 'boya-v1-c|' : 'boya-v1-u|') + msg.sid); const aadOut = Buffer.from((ctl ? 'boya-v1-e|' : 'boya-v1-d|') + msg.sid); let seqOut = 0;
           const c = { onRecord: null, onClose: null,
             send(type) { if (dead || socket.destroyed) return; const h = Buffer.alloc(5); h[0] = type; h.writeUInt32BE(++seqOut, 1); const iv = crypto.randomBytes(12), e = crypto.createCipheriv('aes-256-gcm', key, iv); e.setAAD(aadOut); const b = Buffer.concat([e.update(h), e.final(), e.getAuthTag()]), l = Buffer.alloc(4); l.writeUInt32BE(12 + b.length, 0); socket.write(Buffer.concat([l, iv, b])); },
             close() { if (!socket.destroyed) { socket.end(); setTimeout(() => socket.destroy(), 800).unref(); } } };
           this.lastSeen = Date.now();
-          let ok = false; try { ok = this.upHandler({ sid: msg.sid, name: clean(msg.name, 40) }, c); } catch { ok = false; }
+          let ok = false; try { ok = !!handler && handler({ sid: msg.sid, name: clean(msg.name, 40) }, c); } catch { ok = false; }
           if (!ok) { dead = true; return bye(403); }
           conn = c; socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: boya-up\r\n\r\n');
           continue;

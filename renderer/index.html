@@ -15,7 +15,7 @@
     <div class="c-art"><img id="cArt" alt=""></div>
     <div class="c-text"><span id="cText">12:00</span></div>
     <div class="c-right">
-      <span id="cShare" class="c-share" hidden><i class="s-dot"></i><span class="s-txt">Compartiendo pantalla</span></span>
+      <span id="cShare" class="c-share" hidden><i class="s-dot"></i><span class="s-txt" id="cShareT">Compartiendo pantalla</span></span>
       <span id="cBat" class="c-bat" hidden></span>
       <span id="cPhBat" class="c-bat" hidden></span>
       <div class="eq" id="eq"><i></i><i></i><i></i><i></i></div>
@@ -153,7 +153,7 @@
     <section class="panel phone">
       <div class="p-head"><span class="dot" id="pLDot"></span><span id="pLState">Boya Móvil: sin vincular</span><button class="p-btn p-link-btn" id="pLBtn">Vincular…</button></div>
       <div id="pbShare" class="sh-card" hidden>
-        <div class="sh-top"><i class="s-dot"></i><div class="sh-t"><b>Compartiendo la pantalla</b><small id="shWho"></small></div><button class="sh-stop" id="shStop">Dejar de compartir</button></div>
+        <div class="sh-top"><i class="s-dot"></i><div class="sh-t"><b id="shTitle">Compartiendo la pantalla</b><small id="shWho"></small></div><button class="p-btn" id="shCtl" hidden>Cortar control</button><button class="sh-stop" id="shStop">Dejar de compartir</button></div>
         <div class="sh-grid">
           <div class="sh-c"><span>Gráfica que codifica</span><b id="shGpu"></b><small id="shGpuN"></small></div>
           <div class="sh-c"><span>Fluidez</span><b id="shFps"></b><small id="shFpsN"></small></div>
