@@ -4,11 +4,12 @@ const path = require('path');
 
 const PROFILES = { low: { w: 960, fps: 20, bitrate: 1500000 }, mid: { w: 1280, fps: 30, bitrate: 4000000 }, high: { w: 1920, fps: 30, bitrate: 8000000 } };
 const SID_RE = /^[A-Za-z0-9]{8,32}$/;
+const MIN_FPS = 5, MAX_FPS = 120;
 const IDLE_MS = 10000, ASK_MS = 40000, START_MS = 15000;
 
 /** Últimos fotogramas codificados. El primero que se guarda siempre es un fotograma clave, para poder empezar a decodificar desde él. */
 class FrameRing {
-  constructor(maxFrames = 90, maxBytes = 4 * 1024 * 1024) { this.maxFrames = maxFrames; this.maxBytes = maxBytes; this.frames = []; this.bytes = 0; this.seq = 0; this.waiters = []; }
+  constructor(maxFrames = 90, maxBytes = 4 * 1024 * 1024, skipAt = 45) { this.maxFrames = maxFrames; this.maxBytes = maxBytes; this.skipAt = skipAt; this.frames = []; this.bytes = 0; this.seq = 0; this.waiters = []; }
   push(k, ts, buf) {
     this.frames.push({ s: ++this.seq, k: !!k, t: ts, b: buf }); this.bytes += buf.length;
     while (this.frames.length && (this.frames.length > this.maxFrames || this.bytes > this.maxBytes || !this.frames[0].k)) this.bytes -= this.frames.shift().b.length;
@@ -21,7 +22,7 @@ class FrameRing {
     let i = 0, reset = false;
     if (since <= 0 || since + 1 < f[0].s) { i = 0; reset = true; }
     else { i = since + 1 - f[0].s; if (i >= f.length) return { frames: [], reset: false, last: this.seq }; }
-    if (f.length - i > 45) { let j = f.length - 1; while (j > i && !f[j].k) j--; if (f[j].k) { i = j; reset = true; } }
+    if (f.length - i > this.skipAt) { let j = f.length - 1; while (j > i && !f[j].k) j--; if (f[j].k) { i = j; reset = true; } }
     const out = []; let n = 0;
     for (; i < f.length && out.length < maxN; i++) { if (out.length && n + f[i].b.length > maxBytes) break; out.push(f[i]); n += f[i].b.length; }
     return { frames: out, reset, last: this.seq };
@@ -75,7 +76,7 @@ class ScreenShare {
       const since = Number.isInteger(msg.seq) ? msg.seq : 0;
       await this.ring.wait(since, 300);
       if (this.state !== 'ok') return { state: 'end' };
-      const r = this.ring.pull(since);
+      const r = this.ring.pull(since, Math.max(40, Math.round((this.fps || 30) / 2)));
       return { state: 'ok', reset: r.reset, last: r.last, frames: r.frames.map(f => ({ s: f.s, k: f.k ? 1 : 0, t: f.t, d: f.b.toString('base64') })) };
     }
     return null;
@@ -88,9 +89,13 @@ class ScreenShare {
     this.stop(null);
     const screens = await this.screens(), mon = screens.find(s => s.i === msg.mon) || screens[0];
     if (!mon) return { state: 'err', err: 'screens' };
-    const p = PROFILES[msg.q] || PROFILES.mid;
+    const base = PROFILES[msg.q] || PROFILES.mid;
+    // FPS a medida (5–120). Con más FPS hace falta más caudal: el máximo sube de forma suave sobre 30 FPS.
+    const fps = Number.isInteger(msg.fps) ? Math.min(MAX_FPS, Math.max(MIN_FPS, msg.fps)) : base.fps;
+    const p = { w: base.w, fps, bitrate: Math.round(base.bitrate * Math.max(1, Math.pow(fps / 30, 0.7))) };
     const w = Math.max(2, Math.min(p.w, mon.w) & ~1), h = Math.max(2, Math.round(w * mon.h / mon.w) & ~1);
-    this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring.clear();
+    this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring = new FrameRing(Math.max(90, fps * 3), 8 * 1024 * 1024, Math.max(45, fps));
+    this.fps = fps;
     const gen = ++this.gen, ab = new AbortController(); this.askAbort = ab;
     this.d.toast({ title: 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
     const timer = setTimeout(() => ab.abort(), ASK_MS);

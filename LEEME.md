@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.34.0 — FPS a medida al compartir pantalla
+- El móvil elige la fluidez de 10 a 120 FPS (de 5 en 5). El caudal de vídeo sube solo con los FPS y el nivel de H.264 se ajusta (4.0, 4.2 o 5.1) para que la gráfica acepte 60 FPS o más. Los búferes también se adaptan.
+
 ## 0.33.0 — compartir pantalla (PC → móvil, solo ver)
 - Desde Boya Móvil, «Ver la pantalla del PC»: eliges pantalla y calidad (baja, media o alta) y el PC te pide permiso en una ventana **cada vez**. Mientras dura, el icono de Boya en la bandeja lo indica y tiene «Dejar de compartir la pantalla».
 - El vídeo (H.264, con la gráfica del PC si puede) va cifrado con la misma clave del enlace, solo por tu red. Se para solo si el móvil deja de responder.

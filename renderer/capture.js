@@ -16,17 +16,20 @@ function stop() {
 
 async function pick(d) {
   const base = { width: d.w, height: d.h, bitrate: d.bitrate, framerate: d.fps, latencyMode: 'realtime' };
+  // Nivel H.264 según macrobloques por segundo (4.0, 4.2 o 5.1): con más FPS o resolución hace falta uno más alto.
+  const mbs = Math.ceil(d.w / 16) * Math.ceil(d.h / 16) * d.fps;
+  const lv = mbs <= 245760 ? '28' : mbs <= 522240 ? '2A' : '33';
   const tries = [
-    { codec: 'avc1.640028', avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware' },
-    { codec: 'avc1.640028', avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-software' },
-    { codec: 'avc1.42E028', avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-software' },
+    { codec: 'avc1.6400' + lv, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware' },
+    { codec: 'avc1.6400' + lv, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-software' },
+    { codec: 'avc1.6400' + (lv === '28' ? '28' : '33'), avc: { format: 'annexb' }, hardwareAcceleration: 'no-preference' },
     { codec: 'vp8', hardwareAcceleration: 'prefer-software' }
   ];
   for (const t of tries) {
     const cfg = Object.assign({}, base, t);
     try { const s = await VideoEncoder.isConfigSupported(cfg); if (s && s.supported) return cfg; } catch {}
   }
-  throw new Error('Este PC no puede codificar vídeo');
+  throw new Error('Este PC no puede codificar vídeo a esos FPS');
 }
 
 function encodeFrame(f) {
