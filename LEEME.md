@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.37.1 — compartir pantalla por encima de 64 FPS
+- El capturador esperaba entre imagen e imagen a saltos de 15,6 ms (lo normal en Windows), así que se quedaba en unos 64–70 FPS aunque se pidieran 120. Ahora usa el temporizador exacto de Windows. También pide prioridad a la gráfica para que un juego no lo deje para el final.
+
 ## 0.37.0 — pantalla más fluida en el móvil (con Boya Móvil 1.17)
 - El vídeo va por una sola conexión que se queda abierta, en vez de una petición por imagen, y lleva la hora exacta de cada captura para que el móvil lo pinte a su ritmo. Sigue cifrado (AES-256-GCM) y atado a cada sesión.
 - Si el Wi-Fi no da abasto se saltan imágenes en vez de acumular retraso.

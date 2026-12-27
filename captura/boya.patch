@@ -40,20 +40,21 @@ index 093705c..61e074f 100644
      out->data[1] = (uint8_t *)(intptr_t)0;
      out->width = s->width;
 diff --git a/libavfilter/vsrc_ddagrab.c b/libavfilter/vsrc_ddagrab.c
-index e035ac9..3763f5e 100644
+index e035ac9..2feff09 100644
 --- a/libavfilter/vsrc_ddagrab.c
 +++ b/libavfilter/vsrc_ddagrab.c
-@@ -104,6 +104,9 @@ typedef struct DdagrabContext {
+@@ -104,6 +104,10 @@ typedef struct DdagrabContext {
      int        allow_fallback;
      int        force_fmt;
      int        dup_frames;
 +    int        mon_x;
 +    int        mon_y;
 +    int        idle_ms;
++    HANDLE     timer;
  } DdagrabContext;
  
  #define OFFSET(x) offsetof(DdagrabContext, x)
-@@ -129,6 +132,10 @@ static const AVOption ddagrab_options[] = {
+@@ -129,6 +133,10 @@ static const AVOption ddagrab_options[] = {
                                                     OFFSET(force_fmt),  AV_OPT_TYPE_BOOL,       { .i64 = 0    },       0,       1, FLAGS },
      { "dup_frames", "duplicate frames to maintain framerate",
                                                     OFFSET(dup_frames), AV_OPT_TYPE_BOOL,       { .i64 = 1    },       0,       1, FLAGS },
@@ -64,10 +65,48 @@ index e035ac9..3763f5e 100644
      { NULL }
  };
  
-@@ -169,6 +176,59 @@ static av_cold void ddagrab_uninit(AVFilterContext *avctx)
+@@ -164,11 +172,97 @@ static av_cold void ddagrab_uninit(AVFilterContext *avctx)
+     release_resource(&dda->mouse_xor_resource_view);
+     release_resource(&dda->mouse_xor_texture);
+ 
++    if (dda->timer) {
++        CloseHandle(dda->timer);
++        dda->timer = NULL;
++    }
++
+     av_frame_free(&dda->last_frame);
+     av_buffer_unref(&dda->frames_ref);
      av_buffer_unref(&dda->device_ref);
  }
  
++/* Boya: av_usleep va a saltos de 15,6 ms en Windows (unos 64 por segundo). Este temporizador es exacto (Windows 10 1803+). */
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif
++static void precise_sleep(DdagrabContext *dda, int64_t usec)
++{
++    LARGE_INTEGER due;
++
++    if (usec <= 0)
++        return;
++    if (!dda->timer) {
++        dda->timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
++        if (!dda->timer) {
++            typedef UINT (WINAPI *time_begin_t)(UINT);
++            HMODULE winmm = LoadLibraryA("winmm.dll");
++            time_begin_t time_begin = winmm ? (time_begin_t)GetProcAddress(winmm, "timeBeginPeriod") : NULL;
++            if (time_begin)
++                time_begin(1);
++            dda->timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
++        }
++    }
++    due.QuadPart = -usec * 10;
++    if (dda->timer && SetWaitableTimer(dda->timer, &due, 0, NULL, NULL, FALSE))
++        WaitForSingleObject(dda->timer, (DWORD)(usec / 1000 + 100));
++    else
++        av_usleep(usec);
++}
++
 +/* Boya: busca en todas las graficas el monitor cuya esquina esta mas cerca de (mon_x, mon_y).
 + * En portatiles hibridos cada salida cuelga de una grafica distinta. Deja output_idx y devuelve el indice de la grafica. */
 +static av_cold int find_monitor(AVFilterContext *avctx, int *adapter_idx)
@@ -124,7 +163,15 @@ index e035ac9..3763f5e 100644
  static av_cold int init_dxgi_dda(AVFilterContext *avctx)
  {
      DdagrabContext *dda = avctx->priv;
-@@ -875,7 +935,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
+@@ -192,6 +286,7 @@ static av_cold int init_dxgi_dda(AVFilterContext *avctx)
+         return AVERROR_EXTERNAL;
+     }
+ 
++    IDXGIDevice_SetGPUThreadPriority(dxgi_device, 7);   /* Boya: que un juego no deje la captura para el final */
+     hr = IDXGIDevice_GetParent(dxgi_device, &IID_IDXGIAdapter, (void**)&dxgi_adapter);
+     IDXGIDevice_Release(dxgi_device);
+     dxgi_device = NULL;
+@@ -875,7 +970,16 @@ static int ddagrab_config_props(AVFilterLink *outlink)
  
          av_log(avctx, AV_LOG_VERBOSE, "Using provided hw_device_ctx\n");
      } else {
@@ -142,7 +189,16 @@ index e035ac9..3763f5e 100644
          if (ret < 0) {
              av_log(avctx, AV_LOG_ERROR, "Failed to create D3D11VA device.\n");
              return ret;
-@@ -1126,9 +1195,13 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+@@ -1118,7 +1222,7 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
+             }
+             break;
+         }
+-        av_usleep(delay);
++        precise_sleep(dda, delay);
+     }
+ 
+     if (!dda->first_pts)
+@@ -1126,9 +1230,13 @@ static int ddagrab_request_frame(AVFilterLink *outlink)
      now -= dda->first_pts;
  
      if (!dda->probed_texture) {
