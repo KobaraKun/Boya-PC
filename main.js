@@ -1376,10 +1376,10 @@ app.whenReady().then(() => {
   stopScreenShare = why => screenShare.stop(why);
   // Al bloquear o suspender el PC se corta todo: ni control ni imagen. Al volver hay que pedirlo y aceptarlo otra vez.
   if (powerMonitor) {
-    for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => { if (ev === 'lock-screen') pcLocked = true; control.stop(null); screenShare.stop('El PC se ha bloqueado'); });
+    for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => { if (ev === 'lock-screen') pcLocked = true; control.stop(null); if (phoneView) phoneView.uncontrol('El PC se ha bloqueado'); screenShare.stop('El PC se ha bloqueado'); });
     powerMonitor.on('unlock-screen', () => { pcLocked = false; });
   }
-  phoneView = new PhoneView({ ipcMain, BrowserWindow, screen, enabled: () => settings().phoneView !== false, toast: t => send('toast', t), active: () => rebuildMenu() });
+  phoneView = new PhoneView({ ipcMain, BrowserWindow, screen, clipboard, enabled: () => settings().phoneView !== false, toast: t => send('toast', t), active: () => rebuildMenu() });
   link.upHandler = (msg, conn) => phoneView.accept(msg, conn);
   link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);
   link.streamHandler = (msg, out, begin) => screenShare.attach(msg, out, begin);

@@ -61,11 +61,90 @@ setInterval(() => { if (++secs % 2 === 0) { pv.fps(Math.round(painted / 2)); pai
 
 pv.onState(t => { cut = !!t; if (t) msg.textContent = t; else { needKey = true; pacer = new Pacer(); drop(); } });
 pv.onInfo(i => { document.title = i.name; });
-pv.onTop(on => document.getElementById('top').classList.toggle('on', on));
-document.getElementById('top').addEventListener('click', () => pv.top());
-document.getElementById('full').addEventListener('click', () => pv.full());
-addEventListener('keydown', e => { if (e.key === 'F11' || (e.key === 'Escape' && innerHeight === screen.height)) { e.preventDefault(); pv.full(); } });
+pv.onTop(on => { for (const id of ['top', 'top2']) document.getElementById(id).classList.toggle('on', on); });
+for (const id of ['top', 'top2']) document.getElementById(id).addEventListener('click', () => pv.top());
+for (const id of ['full', 'full2']) document.getElementById(id).addEventListener('click', () => pv.full());
+addEventListener('keydown', e => { if (e.key === 'F11' || (e.key === 'Escape' && !ctl && innerHeight === screen.height)) { e.preventDefault(); pv.full(); } });
 let hideT = 0;
 addEventListener('mousemove', () => { document.body.classList.add('show'); document.body.classList.remove('hide'); clearTimeout(hideT); hideT = setTimeout(() => { document.body.classList.remove('show'); document.body.classList.add('hide'); }, 2200); });
 addEventListener('mouseleave', () => document.body.classList.remove('show'));
+
+/* ---------- controlar el móvil ---------- */
+let ctl = false, paused = false, held = false, noteT = 0;
+const keys = document.getElementById('keys'), note = document.getElementById('note'), ask = document.getElementById('ask');
+const send = (a, m) => { if (ctl && !paused) pv.cmd({ a, ...m }); };
+
+pv.onNote(n => { note.textContent = n.text; note.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), n.ms); });
+pv.onCaps(n => { ask.hidden = n < 0; });
+pv.onCtl(s => {
+  ctl = !!s.on; paused = !!s.paused; held = false;
+  document.body.classList.toggle('ctl', ctl); document.body.classList.toggle('paused', paused);
+  ask.disabled = !!s.asking; ask.textContent = s.asking ? 'Esperando al móvil…' : 'Controlar';
+  if (paused) { note.textContent = 'En pausa: usas tú el móvil'; note.classList.add('on'); clearTimeout(noteT); } else if (s.paused === false) note.classList.remove('on');
+  keys.value = ''; if (ctl) keys.focus(); else keys.blur();
+});
+ask.addEventListener('click', () => pv.cmd({ a: 'ask' }));
+document.getElementById('stop').addEventListener('click', () => pv.cmd({ a: 'stop' }));
+document.querySelectorAll('#ctl [data-g]').forEach(b => b.addEventListener('click', () => send('global', { n: +b.dataset.g })));
+document.getElementById('ctl').addEventListener('mousedown', e => e.preventDefault());   // que el teclado siga yendo al móvil
+
+/** Punto de la imagen (0 a 1) bajo el ratón; null si está en las bandas negras. */
+function at(e, clamp) {
+  const r = cv.getBoundingClientRect(), k = Math.min(r.width / cv.width, r.height / cv.height), w = cv.width * k, h = cv.height * k;
+  let x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  if (!clamp && (x < 0 || y < 0 || x > 1 || y > 1)) return null;
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+}
+let moveT = 0, next = null;
+const flush = () => { clearTimeout(moveT); moveT = 0; if (next && held) send('move', next); next = null; };
+cv.addEventListener('pointerdown', e => {
+  if (!ctl) return;
+  e.preventDefault(); keys.focus();
+  if (e.button === 2) return send('global', { n: 1 });
+  const p = at(e); if (e.button !== 0 || !p || paused) return;
+  held = true; try { cv.setPointerCapture(e.pointerId); } catch {}
+  send('down', p);
+});
+cv.addEventListener('pointermove', e => { if (!held) return; next = at(e, true); if (!moveT) moveT = setTimeout(flush, 9); });
+const lift = e => { if (!held) return; next = null; flush(); held = false; send('up', at(e, true)); };
+cv.addEventListener('pointerup', e => { if (e.button === 0) lift(e); });
+cv.addEventListener('pointercancel', lift);
+addEventListener('contextmenu', e => { if (ctl) e.preventDefault(); });
+addEventListener('blur', () => { if (held) { held = false; next = null; send('release'); } });
+
+let wy = 0, wx = 0, wAt = null, wT = 0;
+cv.addEventListener('wheel', e => {
+  if (!ctl) return;
+  e.preventDefault(); const p = at(e); if (!p) return;
+  const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1.2;   // Chromium da 100 por paso de rueda; aquí un paso son 120
+  if (e.shiftKey && !e.deltaX) wx += e.deltaY * k; else { wy += e.deltaY * k; wx += e.deltaX * k; }
+  wAt = p;
+  if (!wT) wT = setTimeout(() => { wT = 0; const c = v => Math.max(-2400, Math.min(2400, Math.trunc(v))), dy = c(wy), dx = c(wx); wy -= dy; wx -= dx; if (Math.abs(wy) > 2400) wy = 0; if (dy || dx) send('scroll', { dy, dx, ...wAt }); }, 16);
+}, { passive: false });
+
+const CODES = { Backspace: 1, Enter: 2, Delete: 3, ArrowLeft: 4, ArrowUp: 5, ArrowRight: 6, ArrowDown: 7, Home: 8, End: 9, Tab: 10, PageUp: 11, PageDown: 12 };
+let composing = false;
+const typed = () => { const t = keys.value; keys.value = ''; if (t) send('text', { t }); };
+keys.addEventListener('compositionstart', () => { composing = true; });
+keys.addEventListener('compositionend', () => { composing = false; typed(); });
+keys.addEventListener('input', () => { if (!composing) typed(); });
+keys.addEventListener('paste', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (!ctl || e.key === 'F11' || e.isComposing || composing) return;
+  if (document.activeElement !== keys) keys.focus();
+  if (e.key === 'Escape') { e.preventDefault(); return send('global', { n: 1 }); }
+  const ctrl = e.ctrlKey && !e.altKey;   // AltGr llega como Ctrl + Alt: eso es escribir (@, #, €…)
+  if (CODES[e.key]) { e.preventDefault(); return send('key', { k: CODES[e.key], shift: e.shiftKey, ctrl }); }
+  if (ctrl || e.metaKey) {
+    e.preventDefault(); if (e.repeat && e.key.toLowerCase() !== 'z') return;
+    switch (e.key.toLowerCase()) {
+      case 'c': return send('copy', {});
+      case 'x': return send('copy', { cut: true });
+      case 'v': return send('paste', {});
+      case 'a': return send('key', { k: 13 });
+      case 'z': return send('key', { k: e.shiftKey ? 15 : 14 });
+      case 'y': return send('key', { k: 15 });
+    }
+  }
+});
 pv.ready();

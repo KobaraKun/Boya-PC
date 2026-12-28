@@ -4,7 +4,18 @@
 <title>Pantalla del móvil</title><link rel="stylesheet" href="viewer.css"></head>
 <body>
 <canvas id="c"></canvas>
+<textarea id="keys" aria-label="Escribir en el móvil" autocomplete="off" autocorrect="off" spellcheck="false" tabindex="-1"></textarea>
 <div id="msg">Conectando con el móvil…</div>
-<div id="bar"><button id="top" title="Mantener la ventana por encima de las demás">Siempre encima</button><button id="full" title="Pantalla completa (F11)">Pantalla completa</button></div>
+<div id="note" role="status"></div>
+<div id="bar"><button id="ask" title="Usar el ratón y el teclado de este PC en el móvil" hidden>Controlar</button><button id="top" title="Mantener la ventana por encima de las demás">Siempre encima</button><button id="full" title="Pantalla completa (F11)">Pantalla completa</button></div>
+<div id="ctl">
+  <button data-g="1" title="Atrás (Esc o clic derecho)" aria-label="Atrás"><svg viewBox="0 0 24 24"><path d="M15 5l-8 7 8 7z"/></svg></button>
+  <button data-g="2" title="Inicio" aria-label="Inicio"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg></button>
+  <button data-g="3" title="Recientes" aria-label="Recientes"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+  <button data-g="4" title="Avisos" aria-label="Avisos"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/></svg></button>
+  <button id="top2" title="Siempre encima" aria-label="Siempre encima"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button>
+  <button id="full2" title="Pantalla completa (F11)" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button id="stop" class="red" title="Dejar de controlar" aria-label="Dejar de controlar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
 <script src="viewer.js"></script>
 </body></html>

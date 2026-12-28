@@ -6,6 +6,13 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.43.0 — controlar el móvil desde el PC (con Boya Móvil 1.23)
+- En la ventana de la pantalla del móvil hay un botón **Controlar**. El móvil pregunta cada vez y pide la huella o el PIN. Está **apagado de serie** y solo se enciende en el móvil.
+- **Ratón**: clic es tocar, mantener es una pulsación larga, arrastrar desliza, la rueda mueve la página y el clic derecho es «Atrás». **Teclado**: escribe donde esté el cursor; `Ctrl + C` y `Ctrl + V` copian y pegan entre los dos, y `Esc` es «Atrás».
+- Debajo de la imagen sale una barra con Atrás, Inicio, Recientes, Avisos, Siempre encima, Pantalla completa y Dejar de controlar.
+- **Si tocas tú el móvil, el PC se queda en pausa**. Se corta al bloquear el móvil o el PC, al perder el Wi-Fi, tras 5 minutos sin usarlo o cuando quieras desde cualquiera de los dos.
+- El PC no puede tocar los Ajustes del móvil, las instalaciones, las tiendas de apps, los pagos de Google y Samsung ni Boya Móvil, y no escribe en campos de contraseña. En las demás apps, quien use el PC puede hacer lo mismo que tú con el móvil en la mano.
+
 ## 0.42.1 — la pestaña Equipo ya no sale cortada
 - La isla se adapta al contenido de **Equipo**: la segunda fila (temperatura e internet) se ve entera desde el principio.
 - Las tarjetas de gráfica y temperatura están en su sitio al abrir, así que nada da saltos cuando llegan los datos. Boya recuerda cuáles tiene el PC.

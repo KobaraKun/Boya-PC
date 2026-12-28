@@ -209,7 +209,7 @@ class LinkServer extends EventEmitter {
           const ctl = msg.type === 'scr-ctl', handler = ctl ? this.ctlHandler : this.upHandler; maxRec = ctl ? 2048 : 3 * 1024 * 1024;
           aadIn = Buffer.from((ctl ? 'boya-v1-c|' : 'boya-v1-u|') + msg.sid); const aadOut = Buffer.from((ctl ? 'boya-v1-e|' : 'boya-v1-d|') + msg.sid); let seqOut = 0;
           const c = { onRecord: null, onClose: null,
-            send(type) { if (dead || socket.destroyed) return; const h = Buffer.alloc(5); h[0] = type; h.writeUInt32BE(++seqOut, 1); const iv = crypto.randomBytes(12), e = crypto.createCipheriv('aes-256-gcm', key, iv); e.setAAD(aadOut); const b = Buffer.concat([e.update(h), e.final(), e.getAuthTag()]), l = Buffer.alloc(4); l.writeUInt32BE(12 + b.length, 0); socket.write(Buffer.concat([l, iv, b])); },
+            send(type, data) { if (dead || socket.destroyed) return; const h = Buffer.alloc(5); h[0] = type; h.writeUInt32BE(++seqOut, 1); const iv = crypto.randomBytes(12), e = crypto.createCipheriv('aes-256-gcm', key, iv); e.setAAD(aadOut); const b = Buffer.concat([e.update(h), ...(data && data.length ? [e.update(data)] : []), e.final(), e.getAuthTag()]), l = Buffer.alloc(4); l.writeUInt32BE(12 + b.length, 0); socket.write(Buffer.concat([l, iv, b])); },
             close() { if (!socket.destroyed) { socket.end(); setTimeout(() => socket.destroy(), 800).unref(); } } };
           this.lastSeen = Date.now();
           let ok = false; try { ok = !!handler && handler({ sid: msg.sid, name: clean(msg.name, 40) }, c); } catch { ok = false; }
