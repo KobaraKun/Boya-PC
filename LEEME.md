@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.42.1 — la pestaña Equipo ya no sale cortada
+- La isla se adapta al contenido de **Equipo**: la segunda fila (temperatura e internet) se ve entera desde el principio.
+- Las tarjetas de gráfica y temperatura están en su sitio al abrir, así que nada da saltos cuando llegan los datos. Boya recuerda cuáles tiene el PC.
+- El procesador tarda menos de medio segundo en salir, y la gráfica NVIDIA no espera a los contadores lentos de Windows. Si vuelves a abrirla antes de un minuto, los datos ya están.
+
 ## 0.42.0 — más seguridad al ver y controlar el PC desde el móvil
 - **Al bloquear o suspender el PC se corta todo**, también la imagen. Al volver hay que pedirlo y aceptarlo otra vez, y con el PC bloqueado no se puede empezar.
 - «Controlando desde el móvil» se ve **siempre** en la isla mientras dura el control, aunque suene música. Si usas tú el PC, pone «En pausa: usas tú el PC».

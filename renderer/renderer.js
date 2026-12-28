@@ -221,7 +221,7 @@
     if (p === 'launcher') openLauncher();
     if (p === 'phone') openPhone();
     if (p === 'settings') openSettings();
-    if (p === 'system') initBattery();
+    if (p === 'system') openSys();
   }
   let hookApps = false, hookSys = false;
   const FOCUS_PANELS = ['launcher', 'phone', 'settings'];
@@ -973,8 +973,26 @@
     const m = Math.floor(sec / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
     return d ? `${d} d ${h % 24} h` : h ? `${h} h ${m % 60} min` : `${m} min`;
   };
-  // más de 4 tarjetas visibles → el panel crece a dos filas
-  const fitSys = () => { island.dataset.sysrows = document.querySelectorAll('.sys-grid .sys-card:not([hidden])').length > 4 ? '2' : '1'; };
+  // Rejilla de hasta 4 columnas: Internet ocupa lo que quede de su fila, y la isla mide lo que mida el contenido.
+  const fitSys = () => {
+    const n = document.querySelectorAll('.sys-grid .sys-card:not(.wide):not([hidden])').length, cols = Math.max(2, Math.min(4, n)), free = (cols - n % cols) % cols;
+    $('.sys-grid').style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    $('.sys-card.wide').style.gridColumn = 'span ' + (free || cols);
+    const h = $('.panel.system').offsetHeight;   // 0 si no está a la vista
+    if (h) island.style.setProperty('--sys-h', Math.round(h + 84) + 'px');
+  };
+  // Qué tarjetas tiene este PC: se recuerda, para que al abrir ya estén en su sitio aunque los datos tarden un poco
+  let hwHas = { gpu: true, temp: true }, hwWait = 0;
+  try { hwHas = { ...hwHas, ...JSON.parse(localStorage.getItem('boya-hw') || '{}') }; } catch {}
+  const hwCards = (gpu, temp, keep) => {
+    $('#sGpuCard').hidden = !gpu; $('#sTempCard').hidden = !temp; fitSys();
+    if (keep && (gpu !== hwHas.gpu || temp !== hwHas.temp)) { hwHas = { gpu, temp }; try { localStorage.setItem('boya-hw', JSON.stringify(hwHas)); } catch {} }
+  };
+  let hwSeen = false;
+  function openSys() {
+    initBattery(); hwSeen = false; hwCards(!!hwHas.gpu, !!hwHas.temp, false); paintBattery();
+    clearTimeout(hwWait); hwWait = setTimeout(() => { if (!hwSeen) hwCards(false, false, false); }, 25000);   // no contesta: no se dejan huecos con «–»
+  }
   const meter = (id, pct) => { const i = $('#' + id); i.style.width = pct + '%'; i.classList.toggle('hot', pct >= 90); };
   async function paintBattery() {
     const b = await initBattery(), card = $('#sBatCard');
@@ -1003,9 +1021,10 @@
   });
   api.onHw(m => {
     (S.live = S.live || {}).tempC = Math.max((m && m.gpu && m.gpu.temp) || 0, (m && m.temp) || 0);
-    const g = m && m.gpu, gc = $('#sGpuCard'), tc = $('#sTempCard');
+    if (!m) return;   // el lector se está parando o reiniciando: se deja lo último
+    hwSeen = true;
+    const g = m.gpu;
     const util = g && Number.isFinite(g.util) ? g.util : (m && Number.isFinite(m.gpuUtil) ? m.gpuUtil : null);
-    gc.hidden = util == null;
     if (util != null) {
       $('#sGpu').textContent = Math.round(util) + ' %';
       meter('sGpuBar', util);
@@ -1014,7 +1033,7 @@
       $('#sGpuTxt').textContent = bits.join(' · ') || (g && g.name) || '';
     }
     const t = Math.max((g && g.temp) || 0, (m && m.temp) || 0);
-    tc.hidden = !t; fitSys();
+    if (!m.partial) hwCards(util != null, !!t, true); else { if (util != null) $('#sGpuCard').hidden = false; if (t) $('#sTempCard').hidden = false; fitSys(); }
     if (t) {
       $('#sTemp').textContent = Math.round(t) + ' °C';
       meter('sTempBar', Math.min(100, Math.max(0, (t - 30) / 70 * 100)));

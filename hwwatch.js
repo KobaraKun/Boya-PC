@@ -13,6 +13,7 @@ function sanitize(msg) {
   if (!msg || msg.type !== 'hw') return null;
   const g = msg.gpu && typeof msg.gpu === 'object' ? msg.gpu : null;
   return {
+    partial: msg.partial === true,   // primera lectura: aún faltan los contadores de Windows
     gpu: g ? {
       name: String(g.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 60), temp: num(g.temp, 1, 150), util: num(g.util, 0, 100),
       memUsed: num(g.memUsed, 0, 1e6), memTotal: num(g.memTotal, 0, 1e6), power: num(g.power, 0, 2000), fan: num(g.fan, 0, 100), mhz: num(g.mhz, 0, 10000)

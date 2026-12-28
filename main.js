@@ -126,7 +126,7 @@ function createWindow() {
 const docks = new Map();            // id de pantalla -> { id, win }
 let pushDock = () => {};            // se define al arrancar (necesita los iconos)
 let dockWatch = null;               // lector de ventanas abiertas
-let hw = null, hwPanel = false;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
+let hw = null, hwPanel = false, hwGrace = 0, hwGraceT = null, sysFirst = null;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
 let lastPcBat = null;               // batería del PC (la lee la ventana); sirve para el widget del móvil
 // Datos de equipo para el widget del móvil: solo se miden mientras algún widget los pide (10 min desde la última petición)
 let sysLiveT = null, sysLive = 0, sysWant = 0, sysTimer2 = null, sysPct = { cpu: null }, prevCpu2 = null;
@@ -644,7 +644,7 @@ function remoteCfg(msg) {
 function syncHw() {
   if (!hw) return;
   const c = settings();
-  if (hwPanel) hw.start(2);
+  if (hwPanel || Date.now() < hwGrace) hw.start(2);
   else if (Date.now() < sysLive) hw.start(3);
   else if (Date.now() < sysWant) hw.start(6);
   else if (c.pcAlertTemp && linkKey()) hw.start(6);
@@ -1221,8 +1221,11 @@ function registerIpcExtras() {
   ipcOn('shortcuts-pause', (_e, on) => { if (on) globalShortcut.unregisterAll(); else registerShortcuts(); });
   if (win) win.on('session-end', () => { if (settings().pcAlertPower) pcAlert('power', 'El PC se está apagando', 'Cierre de sesión o apagado', 60e3); });
   ipcOn('sys-on', (_e, on) => {
-    clearInterval(sysTimer); sysTimer = 0; prevCpu = null;
-    if (on) { sendSys(); sysTimer = setInterval(sendSys, 2000); }
+    clearInterval(sysTimer); clearTimeout(sysFirst); clearTimeout(hwGraceT); sysTimer = 0; prevCpu = null;
+    // el uso del procesador se mide entre dos lecturas: la segunda, enseguida, para no empezar con «–»
+    if (on) { sendSys(); sysFirst = setTimeout(sendSys, 400); sysTimer = setInterval(sendSys, 2000); if (lastHwData && Date.now() - lastHwAt < 20e3) send('hw', lastHwData); }
+    // al cerrar se sigue leyendo un minuto: si se vuelve a abrir, los datos ya están
+    else if (hwPanel) { hwGrace = Date.now() + 60e3; hwGraceT = setTimeout(syncHw, 61e3); }
     hwPanel = !!on; syncHw();
   });
   // el panel avisa de la batería baja del PC (el sistema de batería solo lo ve la ventana)

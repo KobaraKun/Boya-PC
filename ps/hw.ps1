@@ -73,8 +73,9 @@ function Build-Gpus($nvGpu, $luids) {
 }
 
 [Console]::Out.WriteLine('{"type":"ready"}')
+$first = $true
 while ($true) {
-  $o = [ordered]@{ type = 'hw'; gpu = $null; gpus = @(); net = $null; gpuUtil = $null; temp = $null; mhz = $null }
+  $o = [ordered]@{ type = 'hw'; partial = $false; gpu = $null; gpus = @(); net = $null; gpuUtil = $null; temp = $null; mhz = $null }
   try {
     if ($nv) {
       $l = (& $nv --query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,fan.speed,clocks.gr --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
@@ -84,6 +85,8 @@ while ($true) {
       }
     }
   } catch { Log "nvidia-smi: $_" }
+  # los contadores de Windows tardan varios segundos: lo de la NVIDIA, que es inmediato, se manda ya la primera vez
+  if ($first) { $first = $false; if ($o.gpu) { try { $o.partial = $true; [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4)) } catch { }; $o.partial = $false } }
   try {
     $s = (Get-Counter -Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -ErrorAction Stop).CounterSamples
     if ($s) { $sum = ($s | Measure-Object -Property CookedValue -Sum).Sum; $o.gpuUtil = [math]::Round([math]::Min(100, $sum), 0) }
