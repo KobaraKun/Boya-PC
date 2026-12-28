@@ -31,7 +31,7 @@ const bridge = new MediaBridge();
 const ntfy = new NtfyClient();
 let lastBridge = { state: 'starting', fails: 0, detail: '' };
 let rebuildMenu = () => {};
-let screenSharing = false, stopScreenShare = () => {}, phoneView = null, control = null;
+let pcLocked = false, screenSharing = false, stopScreenShare = () => {}, phoneView = null, control = null;
 // Mientras el móvil controla el PC, los clics atraviesan las ventanas de Boya (salvo que uses tú el ratón): así no puede tocar sus ajustes
 let ctlGuard = false, wantIgnore = true;
 const INDEX_URL = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
@@ -1351,16 +1351,15 @@ app.whenReady().then(() => {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
     for (const r of docks.values()) if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(r.wantIgnore !== false || ctlGuard, { forward: true });
   };
-  control = new Control({ enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, toast: t => send('toast', t) });
+  control = new Control({ enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, toast: t => send('toast', { ...t, first: true }) });
   link.ctlHandler = (msg, conn) => control.accept(msg, conn);
   ipcHandle('control-stop', () => { control.stop('Lo has cortado desde la isla'); return true; });
   screen.on('display-metrics-changed', (_e, _d, ch) => { if (ch.some(x => x !== 'workArea')) control.stop('Ha cambiado la pantalla'); });
   for (const ev of ['display-added', 'display-removed']) screen.on(ev, () => control.stop('Ha cambiado la pantalla'));
-  if (powerMonitor) for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => control.stop('El PC se ha bloqueado'));
   const screenShare = new ScreenShare({
     control, asker: new Asker({ ipcMain, BrowserWindow, screen }),
     ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog,
-    enabled: () => settings().screenShare !== false,
+    enabled: () => settings().screenShare !== false, locked: () => { try { return pcLocked && powerMonitor.getSystemIdleState(60) === 'locked'; } catch { return pcLocked; } },
     fast: new FastCap(), nvidiaFirst: () => settings().screenGpu !== false,
     physRect: x => (process.platform === 'win32' ? screen.dipToScreenRect(null, x.bounds) : null),
     toast: t => send('toast', t),
@@ -1372,6 +1371,11 @@ app.whenReady().then(() => {
     }
   });
   stopScreenShare = why => screenShare.stop(why);
+  // Al bloquear o suspender el PC se corta todo: ni control ni imagen. Al volver hay que pedirlo y aceptarlo otra vez.
+  if (powerMonitor) {
+    for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => { if (ev === 'lock-screen') pcLocked = true; control.stop(null); screenShare.stop('El PC se ha bloqueado'); });
+    powerMonitor.on('unlock-screen', () => { pcLocked = false; });
+  }
   phoneView = new PhoneView({ ipcMain, BrowserWindow, screen, enabled: () => settings().phoneView !== false, toast: t => send('toast', t), active: () => rebuildMenu() });
   link.upHandler = (msg, conn) => phoneView.accept(msg, conn);
   link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);

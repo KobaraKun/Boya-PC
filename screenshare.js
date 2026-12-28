@@ -124,6 +124,7 @@ class ScreenShare {
     if (msg.sid === this.sid && this.state !== 'idle') return this._status();
     if (msg.sid === this.sid) return { state: this.state === 'deny' ? 'deny' : 'end', err: this.err };
     this.stop(null);
+    if (this.d.locked && this.d.locked()) return { state: 'err', err: 'El PC está bloqueado. Desbloquéalo y vuelve a intentarlo.' };
     const screens = await this.screens(), mon = screens.find(s => s.i === msg.mon) || screens[0];
     if (!mon) return { state: 'err', err: 'screens' };
     const base = PROFILES[msg.q] || PROFILES.mid;

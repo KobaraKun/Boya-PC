@@ -6,6 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.42.0 — más seguridad al ver y controlar el PC desde el móvil
+- **Al bloquear o suspender el PC se corta todo**, también la imagen. Al volver hay que pedirlo y aceptarlo otra vez, y con el PC bloqueado no se puede empezar.
+- «Controlando desde el móvil» se ve **siempre** en la isla mientras dura el control, aunque suene música. Si usas tú el PC, pone «En pausa: usas tú el PC».
+- El aviso de que el control ha terminado sale el primero, sin esperar a otros.
+
 ## 0.41.1 — portada más nítida en los widgets del móvil
 - La portada se amplía con mejor calidad y se comprime una sola vez con menos pérdida. Si Windows solo da una imagen pequeña, seguirá sin verse perfecta.
 

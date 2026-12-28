@@ -500,7 +500,11 @@
   /* ---------- avisos ---------- */
   function toast(t) {
     if (S.toasts.length >= 5) S.toasts.shift();
-    S.toasts.push(t);
+    if (!t.first) { S.toasts.push(t); return; }
+    // de seguridad (control desde el móvil): pasa delante; el que se estaba viendo vuelve después
+    const cur = island.dataset.mode === 'toast' ? S.curToast : null;
+    S.toasts.unshift(t); if (cur && !cur.first) S.toasts.splice(1, 0, cur);
+    if (cur) dismissToast();
   }
   api.onToast(toast);
   api.onConfig(c => { S.cfg = Object.assign(S.cfg, c); applyTheme(c); if (ST) { Object.assign(ST, c); renderSettings(); } });
@@ -793,11 +797,10 @@
   function paintShare(s) {
     const was = !!S.share; S.share = s || null;
     const box = $('#pbShare'); box.hidden = !s; island.dataset.share = s ? 'on' : 'off';
-    if (was !== !!s) tick();
-    island.dataset.ctl = s && s.ctl ? 'on' : 'off';
+    const ctl = s && s.ctl ? 'on' : 'off'; if (was !== !!s || island.dataset.ctl !== ctl) { island.dataset.ctl = ctl; tick(); }
     if (!s) return;
     const min = Math.floor((Date.now() - s.since) / 60000), set = (id, t) => { const e = $(id); if (e.dataset.es !== t) { e.dataset.es = t; e.textContent = t; e.title = t; i18n(e); } };
-    set('#cShareT', s.ctl ? 'Controlando desde el móvil' : 'Compartiendo pantalla');
+    set('#cShareT', s.ctl ? (s.ctlPaused ? 'En pausa: usas tú el PC' : 'Controlando desde el móvil') : 'Compartiendo pantalla');
     set('#shTitle', s.ctl ? (s.ctlPaused ? 'En pausa: estás usando tú el PC' : 'Controlando desde el móvil') : 'Compartiendo la pantalla');
     $('#shCtl').hidden = !s.ctl;
     set('#shWho', [s.peer || 'Móvil', s.mon, min < 1 ? 'desde ahora' : 'desde hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min')].join(' · '));
@@ -1709,7 +1712,8 @@
     S.est.last = nowT;
     const clock = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: S.cfg.clockSec ? '2-digit' : undefined, hour12: S.cfg.clockFmt === '12' });
     $('#cClock').textContent = clock;
-    island.dataset.idle = String(!playing() && !(S.media.has && S.cfg.pauseInfo !== 'clock'));
+    // mientras el móvil controla el PC, el aviso manda sobre la música
+    island.dataset.idle = String(!!(S.share && S.share.ctl) || (!playing() && !(S.media.has && S.cfg.pauseInfo !== 'clock')));
     // batería en la isla compacta (solo si el PC tiene y no está enchufado)
     // (con guardas: si algo de esto falla, no debe parar la letra, el texto ni la barra de progreso)
     const cb = $('#cBat'), bat = S.bat, bm = S.cfg.compactBattery || 'off';

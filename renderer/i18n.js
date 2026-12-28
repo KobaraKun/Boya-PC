@@ -60,7 +60,7 @@
     'Avisar al móvil: temperatura alta': 'Alert the phone: high temperature',
     'Avisar al móvil: descarga terminada': 'Alert the phone: download finished',
     'Gráfica': 'Graphics',
-    'Controlando desde el móvil': 'Controlled from the phone', 'En pausa: estás usando tú el PC': 'Paused: you are using the PC', 'Cortar control': 'Stop control', 'Usar el ratón y el teclado desde el móvil (lo aceptas aquí cada vez)': 'Use the mouse and keyboard from the phone (you accept it here every time)',
+    'Controlando desde el móvil': 'Controlled from the phone', 'En pausa: estás usando tú el PC': 'Paused: you are using the PC', 'En pausa: usas tú el PC': 'Paused: you are using it', 'Cortar control': 'Stop control', 'Usar el ratón y el teclado desde el móvil (lo aceptas aquí cada vez)': 'Use the mouse and keyboard from the phone (you accept it here every time)',
     'Ver pantalla': 'View screen', 'Petición enviada: acéptala en el móvil.': 'Request sent: accept it on the phone.', 'Está desactivado en Ajustes → Boya Móvil.': 'It is turned off in Settings → Boya Mobile.', 'Dejar que el móvil enseñe su pantalla en este PC': 'Let the phone show its screen on this PC',
     'Compartiendo pantalla': 'Sharing screen', 'Compartiendo la pantalla': 'Sharing the screen', 'Dejar de compartir': 'Stop sharing', 'Gráfica que codifica': 'Encoding GPU',
     'Fluidez': 'Smoothness', 'Vídeo': 'Video', 'El procesador': 'The processor', 'Por hardware': 'Hardware', 'Sin datos': 'No data', 'Sin gráfica: gasta más': 'No GPU: uses more power',
