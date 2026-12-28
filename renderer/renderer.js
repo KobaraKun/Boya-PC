@@ -925,7 +925,7 @@
   $('#pbFileX').addEventListener('click', () => api.phoneFileCancel());
   $('#pbScreen').addEventListener('click', async () => {
     let r; try { r = await api.phoneCmd({ c: 'screen' }); } catch { r = { ok: false }; }
-    pbSay(r && r.ok ? (r.open ? '' : 'Petición enviada: acéptala en el móvil.') : r && r.error === 'offline' ? 'El móvil no está conectado ahora.' : r && r.error === 'off' ? 'Está desactivado en Ajustes → Boya Móvil.' : 'No se pudo enviar la orden.');
+    pbSay(r && r.ok ? (r.open ? '' : 'Petición enviada: acéptala en el móvil.') : r && r.error === 'offline' ? 'El móvil no está conectado ahora.' : r && r.error === 'off' ? 'Está desactivado en Ajustes → Pantalla y control.' : 'No se pudo enviar la orden.');
   });
   pbRing.addEventListener('click', () => pbCmd({ c: 'ring', on: !((S.link && S.link.phone) || {}).ring }));
   $('#pbCopy').addEventListener('click', async () => { if (await api.sharedCopy()) pbSay('Copiado.'); });
@@ -1443,6 +1443,33 @@
     for (const n of ['toggle', 'launcher', 'mute', 'hide']) setList.append(keyRow(n));
     setList.append(el('div', 'set-note', 'Pulsa un atajo y escribe la nueva combinación. Retroceso lo quita, Esc cancela.'));
 
+    group('Pantalla y control');
+    {
+      const sub = t => setList.append(el('div', 'set-sub', t)), hide = ST.pvHide || [];
+      sub('Cuando el móvil ve este PC');
+      setList.append(row('Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)', sw(ST.screenShare !== false, v => save({ screenShare: v }))));
+      setList.append(row('Usar el ratón y el teclado desde el móvil (lo aceptas aquí cada vez)', sw(ST.remoteControl === true, v => save({ remoteControl: v }))));
+      setList.append(row('Cortar si no se usa', seg([['2 min', 2], ['5 min', 5], ['10 min', 10], ['15 min', 15]], ST.ctlIdle || 5, v => save({ ctlIdle: v }))));
+      setList.append(row('Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
+      setList.append(el('div', 'set-note', 'Siempre activo, no se puede quitar: permiso en cada sesión, Ctrl + Alt + F12 para cortar y corte al bloquear el PC. Estos ajustes solo se cambian aquí, no desde el móvil.'));
+      sub('Ventana del móvil');
+      setList.append(row('Dejar que el móvil enseñe su pantalla en este PC', sw(ST.phoneView !== false, v => save({ phoneView: v }))));
+      setList.append(row('Tamaño al abrir', seg([['Pequeña', 'small'], ['Mediana', 'medium'], ['Grande', 'large'], ['La última', 'last']], ST.pvSize || 'last', v => save({ pvSize: v }))));
+      setList.append(row('Abrir siempre encima', sw(ST.pvOnTop === true, v => save({ pvOnTop: v }))));
+      const chs = el('div', 'chs');
+      for (const [k, t] of [['back', 'Atrás'], ['home', 'Inicio'], ['recents', 'Recientes'], ['notif', 'Avisos'], ['top', 'Encima'], ['full', 'Completa']]) {
+        const on = !hide.includes(k), b = el('button', on ? 'on' : '', t); b.setAttribute('aria-pressed', String(on));
+        b.addEventListener('click', () => save({ pvHide: on ? [...hide, k] : hide.filter(x => x !== k) })); chs.append(b);
+      }
+      setList.append(row('Botones de la barra', chs), el('div', 'set-note', '«Dejar de controlar» sale siempre.'));
+      sub('Ratón sobre el móvil');
+      const wh = el('input', 'rng'); wh.type = 'range'; wh.min = -100; wh.max = 100; wh.step = 10; wh.value = Math.round(Math.log(ST.pvWheel || 1) / Math.log(3) * 100); wh.setAttribute('aria-label', 'Velocidad de la rueda');
+      wh.addEventListener('change', () => save({ pvWheel: Math.min(3, Math.max(0.334, Math.round(Math.pow(3, wh.value / 100) * 1000) / 1000)) }));
+      setList.append(row('Velocidad de la rueda', wh));
+      setList.append(row('Clic derecho', seg([['Atrás', 'back'], ['Pulsación larga', 'hold'], ['Nada', 'none']], ST.pvRight || 'back', v => save({ pvRight: v }))));
+      setList.append(row('Botón central', seg([['Inicio', 'home'], ['Recientes', 'recents'], ['Nada', 'none']], ST.pvMiddle || 'none', v => save({ pvMiddle: v }))));
+    }
+
     group('Boya Móvil (por Wi-Fi)');
     {
       const L = S.link || {};
@@ -1452,10 +1479,6 @@
       setList.append(row('Dejar que el móvil controle el PC', sw(ST.remoteAct !== false, v => save({ remoteAct: v }))));
       setList.append(row('Bloquear, suspender y apagar desde el móvil', sw(ST.remotePower !== false, v => save({ remotePower: v }))));
       setList.append(row('Menú «Enviar a» del Explorador (Boya → móvil)', sw(ST.sendToMenu !== false, v => save({ sendToMenu: v }))));
-      setList.append(row('Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)', sw(ST.screenShare !== false, v => save({ screenShare: v }))));
-      setList.append(row('Usar el ratón y el teclado desde el móvil (lo aceptas aquí cada vez)', sw(ST.remoteControl === true, v => save({ remoteControl: v }))));
-      setList.append(row('Dejar que el móvil enseñe su pantalla en este PC', sw(ST.phoneView !== false, v => save({ phoneView: v }))));
-      setList.append(row('Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
       setList.append(row('Aceptar archivos del móvil', sw(ST.acceptFiles !== false, v => save({ acceptFiles: v }))));
       setList.append(row('Avisar al móvil: batería del PC baja', sw(ST.pcAlertBat !== false, v => save({ pcAlertBat: v }))));
       setList.append(row('Avisar al móvil: temperatura alta', sw(ST.pcAlertTemp !== false, v => save({ pcAlertTemp: v }))));

@@ -7,16 +7,18 @@ const CAPS = 40, ON = 41, OFF = 42, PAUSED = 43, FREE = 44, BLOCKED = 45, CLIP =
 const ASK = 50, STOP = 51, DOWN = 52, MOVE = 53, UP = 54, SCROLL = 55, TEXT = 56, KEYB = 57, GLOBAL = 58, COPY = 59, RELEASE = 60, BEAT = 61;
 const BAR = 52, ASK_MS = 65000, MAX_PASTE = 20000;
 const WHY_NOT = ['En el móvil está apagado: enciéndelo en Boya Móvil → «Enseñar mi móvil al PC»', '', 'En el móvil falta el permiso: Boya Móvil → «Enseñar mi móvil al PC»', 'Deja de compartir y vuelve a empezar: hace falta la pantalla entera', 'Desbloquea antes el móvil', 'Espera un poco antes de volver a pedirlo', 'En el móvil han elegido solo ver'];
-const WHY_OFF = ['', 'Lo han cortado en el móvil', 'El móvil se ha bloqueado', 'Se ha cortado: 5 minutos sin usarlo', 'Se ha cortado por seguridad: demasiadas órdenes seguidas', 'Se perdió la conexión con el móvil'];
+const WHY_OFF = ['', 'Lo han cortado en el móvil', 'El móvil se ha bloqueado', 'Se ha cortado: llevaba un rato sin usarse', 'Se ha cortado por seguridad: demasiadas órdenes seguidas', 'Se perdió la conexión con el móvil'];
+// tamaño de la imagen al abrir: raíz de ancho × alto, respecto al alto de la pantalla
+const SIZES = { small: 0.36, medium: 0.46, large: 0.557 };
 const NOT_HERE = ['', 'Esa pantalla solo se puede tocar en el móvil', 'Las contraseñas se escriben en el móvil', 'Toca antes donde quieras escribir'];
 
 class PhoneView {
-  /** d: { ipcMain, BrowserWindow, screen, clipboard, enabled(), toast(t), active(bool) } */
+  /** d: { ipcMain, BrowserWindow, screen, clipboard, enabled(), prefs() ajustes, last() y saveLast(n) último tamaño, toast(t), active(bool) } */
   constructor(d) {
     this.d = d; this.win = null; this.conn = null; this.sid = ''; this.name = ''; this.ready = false; this.waitKey = true; this.timer = null; this.size = null;
     this.caps = -1; this.token = null; this.asking = 0; this.beat = null; this.copyAt = 0;
     const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
-    d.ipcMain.on('pv-ready', e => { if (own(e)) { this.ready = true; this.waitKey = true; this._send('pv-info', { name: this.name }); this._send('pv-caps', this.caps); this._key(); } });
+    d.ipcMain.on('pv-ready', e => { if (own(e)) { this.ready = true; this.waitKey = true; this._send('pv-info', { name: this.name }); this._send('pv-caps', this.caps); this.config(); this._send('pv-top', this.win.isAlwaysOnTop()); this._key(); } });
     d.ipcMain.on('pv-key', e => { if (own(e)) this._key(); });
     d.ipcMain.on('pv-size', (e, m) => { if (own(e) && m && Number.isInteger(m.w) && Number.isInteger(m.h) && m.w >= 16 && m.h >= 16 && m.w <= 8192 && m.h <= 8192) this._fit(m.w, m.h); });
     d.ipcMain.on('pv-fps', (e, n) => { if (own(e) && Number.isInteger(n) && n >= 0 && n <= 1000) this.win.setTitle(`${this.name} · ${n} FPS`); });
@@ -26,6 +28,17 @@ class PhoneView {
   }
 
   isActive() { return !!this.win; }
+  _prefs() { return (this.d.prefs && this.d.prefs()) || {}; }
+  /** Lo que la ventana necesita saber de los ajustes. Se manda al abrir y cada vez que cambian. */
+  config() { const p = this._prefs(); this._send('pv-cfg', { wheel: p.pvWheel || 1, right: p.pvRight || 'back', middle: p.pvMiddle || 'none', hide: p.pvHide || [] }); }
+
+  /** Recuerda el tamaño que le has dado a la ventana (solo con «La última»). */
+  _remember() {
+    const win = this.win; if (!win || win.isDestroyed() || !this.size || !this.d.saveLast || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return;
+    const [w, h] = win.getContentSize(), a = this.d.screen.getDisplayMatching(win.getBounds()).workArea, v = Math.sqrt(w * Math.max(1, h - (this.token ? BAR : 0))) / a.height;
+    if (v > 0.1 && v < 2) this.d.saveLast(Math.round(v * 1000) / 1000);
+  }
+  _scale() { const p = this._prefs(); if (SIZES[p.pvSize]) return SIZES[p.pvSize]; const v = this.d.last && this.d.last(); return typeof v === 'number' && v > 0.1 && v < 2 ? v : SIZES.large; }
   focus() { if (this.win) { if (this.win.isMinimized()) this.win.restore(); this.win.show(); this.win.focus(); } }
 
   /** El móvil (ya vinculado y con su permiso dado) empieza a enseñar su pantalla, o vuelve tras un corte de Wi-Fi. */
@@ -58,7 +71,7 @@ class PhoneView {
   _send(ch, d) { if (this.win && !this.win.isDestroyed()) this.win.webContents.send(ch, d); }
 
   _open() {
-    const a = this.d.screen.getPrimaryDisplay().workArea, h = Math.round(a.height * 0.82), w = Math.round(h * 9 / 19.5);
+    const a = this.d.screen.getPrimaryDisplay().workArea, r0 = 9 / 19.5, h = Math.round(Math.min(a.height * 0.88, this._scale() * a.height / Math.sqrt(r0))), w = Math.round(h * r0);
     this.ready = false; this.size = null;
     const win = this.win = new this.d.BrowserWindow({
       width: w, height: h, x: a.x + a.width - w - 40, y: a.y + Math.round((a.height - h) / 2), useContentSize: true, minWidth: 180, minHeight: 180, title: this.name, backgroundColor: '#000000',
@@ -66,6 +79,8 @@ class PhoneView {
       webPreferences: { preload: path.join(__dirname, 'viewer-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, backgroundThrottling: false }
     });
     win.removeMenu();
+    if (this._prefs().pvOnTop) win.setAlwaysOnTop(true, 'floating');
+    win.on('resized', () => { if (this.win === win) this._remember(); });   // solo cuando la cambias tú, no al girar el móvil
     win.on('page-title-updated', e => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
@@ -83,7 +98,7 @@ class PhoneView {
     const first = !this.size, bar = this.token ? BAR : 0; this.size = r;
     if (win.isFullScreen() || win.isMaximized()) { win.setAspectRatio(0); return; }   // al volver a su tamaño se ajusta (_refit)
     const a = this.d.screen.getDisplayMatching(win.getBounds()).workArea, [cw, ch] = win.getContentSize();
-    const nh = first ? (r < 1 ? a.height * 0.82 : a.height * 0.6) : Math.sqrt(cw * Math.max(1, ch - bar) / r);
+    const nh = first ? this._scale() * a.height / Math.sqrt(r) : Math.sqrt(cw * Math.max(1, ch - bar) / r);
     this._shape(nh * r, nh, a);
   }
 

@@ -6,6 +6,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.44.0 — ajustes de «Pantalla y control»
+- Grupo nuevo en **Ajustes → Pantalla y control**, con lo de compartir pantalla que antes estaba mezclado en «Boya Móvil».
+- **Ventana del móvil**: tamaño al abrir (pequeña, mediana, grande o la última que usaste), abrir siempre encima y qué botones salen en la barra.
+- **Ratón sobre el móvil**: velocidad de la rueda, y qué hacen el clic derecho (atrás, pulsación larga o nada) y el botón central.
+- **Cortar si no se usa**: 2, 5, 10 o 15 minutos cuando el móvil controla el PC. Solo se cambia en el PC.
+
 ## 0.43.0 — controlar el móvil desde el PC (con Boya Móvil 1.23)
 - En la ventana de la pantalla del móvil hay un botón **Controlar**. El móvil pregunta cada vez y pide la huella o el PIN. Está **apagado de serie** y solo se enciende en el móvil.
 - **Ratón**: clic es tocar, mantener es una pulsación larga, arrastrar desliza, la rueda mueve la página y el clic derecho es «Atrás». **Teclado**: escribe donde esté el cursor; `Ctrl + C` y `Ctrl + V` copian y pegan entre los dos, y `Esc` es «Atrás».

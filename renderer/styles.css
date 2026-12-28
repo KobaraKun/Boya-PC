@@ -421,6 +421,11 @@ html[data-theme="contrast"] #island[data-mstyle="now"][data-mode="expanded"][dat
 @keyframes foldIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; min-height: 36px; }
 .set-row > span { font-size: 13px; flex: none; }
+.set-sub { font-size: 12px; font-weight: 600; color: var(--accent); padding: 12px 0 2px; }
+.set-sub:first-child { padding-top: 4px; }
+.chs { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 300px; }
+.chs button { padding: 5px 10px; border-radius: 999px; font-size: 12px; color: var(--muted); background: rgba(var(--ink), .08); }
+.chs button.on { background: rgba(var(--ink), .22); color: var(--text); font-weight: 600; }
 .set-note { font-size: 11px; color: var(--muted); padding: 2px 0 4px; }
 .seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-chip); background: rgba(var(--ink), .08); }
 .seg button { padding: 5px 10px; border-radius: calc(var(--r-chip) - 3px); font-size: 12px; color: var(--muted); white-space: nowrap; }

@@ -7,12 +7,12 @@ const path = require('path');
 const EXE = path.join(__dirname, 'bin', 'boya-control.exe').replace('app.asar', 'app.asar.unpacked');
 const PING = 3, END = 4, MOVE = 30, DOWN = 31, UP = 32, WHEEL = 33, KEY = 34, TEXT = 35, RELEASE = 36;
 const ON = 20, OFF = 21, PAUSED = 22, FREE = 23, IS_BOYA = 24, DENIED = 25;
-const IDLE_MS = 5 * 60 * 1000, GRANT_MS = 20000, PER_S = 400, BURST = 2000, MAX_TEXT = 400;
+const GRANT_MS = 20000, PER_S = 400, BURST = 2000, MAX_TEXT = 400;
 
 class Control {
-  /** d: { enabled(), pid, rect(), active(on), paused(on), toast(t), exe, pre, idleMs } */
+  /** d: { enabled(), pid, rect(), active(on), paused(on), toast(t), exe, pre, idleMin() minutos sin uso, idleMs (pruebas) } */
   constructor(d) {
-    this.d = d; this.exe = d.exe || EXE; this.pre = d.pre || []; this.idleMs = d.idleMs || IDLE_MS;
+    this.d = d; this.exe = d.exe || EXE; this.pre = d.pre || [];
     this.sid = ''; this.conn = null; this.proc = null; this.on = false; this.isPaused = false; this.idle = null; this.grantT = null; this.credit = BURST; this.at = 0;
   }
 
@@ -50,7 +50,7 @@ class Control {
     else if (x === 'desktop') this.stop('El PC se ha bloqueado o ha salido un aviso de administrador');
   }
 
-  _alive() { clearTimeout(this.idle); this.idle = setTimeout(() => this.stop('5 minutos sin usarlo'), this.idleMs); }
+  _alive() { clearTimeout(this.idle); const m = this.d.idleMin ? this.d.idleMin() : 5; this.idle = setTimeout(() => this.stop(`${m} minutos sin usarlo`), this.d.idleMs || m * 60000); }
 
   _record(type, d) {
     if (type === PING) return;

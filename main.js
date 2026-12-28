@@ -309,6 +309,8 @@ function cleanList(a, max, len) {
   return out;
 }
 const cleanApps = a => (Array.isArray(a) ? [...new Set(a.filter(n => typeof n === 'string' && n.length > 0 && n.length <= 80))].slice(0, 60) : []);
+// ventana del móvil y control: valores posibles
+const CTL_IDLE = [2, 5, 10, 15], PV_SIZES = ['small', 'medium', 'large', 'last'], PV_BAR = ['back', 'home', 'recents', 'notif', 'top', 'full'], PV_RIGHT = ['back', 'hold', 'none'], PV_MIDDLE = ['home', 'recents', 'none'];
 const DEFAULT_KEYS = { toggle: 'Control+Alt+T', launcher: 'Control+Alt+L', mute: '', hide: 'Control+Alt+H' };
 const ACCEL = /^((Control|Alt|Shift|Super)\+){1,3}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Up|Down|Left|Right|Return|Tab|Home|End|PageUp|PageDown|Insert)$/;
 
@@ -380,6 +382,13 @@ function settings() {
     screenGpu: c.screenGpu !== false,
     phoneView: c.phoneView !== false,
     remoteControl: c.remoteControl === true,   // controlar el PC desde el móvil: apagado de serie
+    ctlIdle: CTL_IDLE.includes(c.ctlIdle) ? c.ctlIdle : 5,   // minutos sin usarlo; no hay «nunca», y solo se cambia aquí
+    pvSize: PV_SIZES.includes(c.pvSize) ? c.pvSize : 'last',
+    pvOnTop: c.pvOnTop === true,
+    pvHide: Array.isArray(c.pvHide) ? PV_BAR.filter(k => c.pvHide.includes(k)) : [],
+    pvWheel: Number.isFinite(c.pvWheel) ? Math.min(3, Math.max(0.3, c.pvWheel)) : 1,
+    pvRight: PV_RIGHT.includes(c.pvRight) ? c.pvRight : 'back',
+    pvMiddle: PV_MIDDLE.includes(c.pvMiddle) ? c.pvMiddle : 'none',
     sendToMenu: c.sendToMenu !== false,
     pcAlertBat: c.pcAlertBat !== false,
     pcAlertTemp: c.pcAlertTemp !== false,
@@ -475,6 +484,13 @@ function cleanPatch(p) {
   if (typeof p.screenGpu === 'boolean') o.screenGpu = p.screenGpu;
   if (typeof p.phoneView === 'boolean') o.phoneView = p.phoneView;
   if (typeof p.remoteControl === 'boolean') o.remoteControl = p.remoteControl;
+  if (CTL_IDLE.includes(p.ctlIdle)) o.ctlIdle = p.ctlIdle;
+  if (PV_SIZES.includes(p.pvSize)) o.pvSize = p.pvSize;
+  if (typeof p.pvOnTop === 'boolean') o.pvOnTop = p.pvOnTop;
+  if (Array.isArray(p.pvHide)) o.pvHide = PV_BAR.filter(k => p.pvHide.includes(k));
+  if (typeof p.pvWheel === 'number' && p.pvWheel >= 0.3 && p.pvWheel <= 3) o.pvWheel = p.pvWheel;
+  if (PV_RIGHT.includes(p.pvRight)) o.pvRight = p.pvRight;
+  if (PV_MIDDLE.includes(p.pvMiddle)) o.pvMiddle = p.pvMiddle;
   if (typeof p.sendToMenu === 'boolean') o.sendToMenu = p.sendToMenu;
   if (Array.isArray(p.clipExclude)) o.clipExclude = cleanProgs(p.clipExclude);
   for (const k of ['pcAlertBat', 'pcAlertTemp', 'pcAlertDl', 'pcAlertPower', 'clipSync', 'clipSkipPwd']) if (typeof p[k] === 'boolean') o[k] = p[k];
@@ -536,6 +552,7 @@ function applySettings(raw) {
   }
   writeCfg({ ...cur, ...patch });
   if (patch.remoteControl === false && control) control.stop('Lo has desactivado en Ajustes');
+  if (phoneView && Object.keys(patch).some(k => k.startsWith('pv'))) phoneView.config();
   if (patch.phoneView === false && phoneView) phoneView.stop('Has desactivado ver la pantalla del móvil');
   if (patch.screenShare === false) stopScreenShare('Has desactivado ver la pantalla del PC');
   if (patch.keys) {
@@ -1354,7 +1371,7 @@ app.whenReady().then(() => {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
     for (const r of docks.values()) if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(r.wantIgnore !== false || ctlGuard, { forward: true });
   };
-  control = new Control({ enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, toast: t => send('toast', { ...t, first: true }) });
+  control = new Control({ idleMin: () => settings().ctlIdle, enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, toast: t => send('toast', { ...t, first: true }) });
   link.ctlHandler = (msg, conn) => control.accept(msg, conn);
   ipcHandle('control-stop', () => { control.stop('Lo has cortado desde la isla'); return true; });
   screen.on('display-metrics-changed', (_e, _d, ch) => { if (ch.some(x => x !== 'workArea')) control.stop('Ha cambiado la pantalla'); });
@@ -1379,7 +1396,7 @@ app.whenReady().then(() => {
     for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => { if (ev === 'lock-screen') pcLocked = true; control.stop(null); if (phoneView) phoneView.uncontrol('El PC se ha bloqueado'); screenShare.stop('El PC se ha bloqueado'); });
     powerMonitor.on('unlock-screen', () => { pcLocked = false; });
   }
-  phoneView = new PhoneView({ ipcMain, BrowserWindow, screen, clipboard, enabled: () => settings().phoneView !== false, toast: t => send('toast', t), active: () => rebuildMenu() });
+  phoneView = new PhoneView({ ipcMain, BrowserWindow, screen, clipboard, enabled: () => settings().phoneView !== false, prefs: () => settings(), last: () => readCfg().pvLast, saveLast: v => writeCfg({ ...readCfg(), pvLast: v }), toast: t => send('toast', t), active: () => rebuildMenu() });
   link.upHandler = (msg, conn) => phoneView.accept(msg, conn);
   link.scrHandler = (msg, peer) => screenShare.handle(msg, peer);
   link.streamHandler = (msg, out, begin) => screenShare.attach(msg, out, begin);

@@ -70,6 +70,8 @@ addEventListener('mousemove', () => { document.body.classList.add('show'); docum
 addEventListener('mouseleave', () => document.body.classList.remove('show'));
 
 /* ---------- controlar el móvil ---------- */
+let cfg = { wheel: 1, right: 'back', middle: 'none', hide: [] };
+pv.onCfg(c => { cfg = c; document.querySelectorAll('#ctl [data-b]').forEach(b => { b.hidden = cfg.hide.includes(b.dataset.b); }); });
 let ctl = false, paused = false, held = false, noteT = 0;
 const keys = document.getElementById('keys'), note = document.getElementById('note'), ask = document.getElementById('ask');
 const send = (a, m) => { if (ctl && !paused) pv.cmd({ a, ...m }); };
@@ -95,13 +97,20 @@ function at(e, clamp) {
   if (!clamp && (x < 0 || y < 0 || x > 1 || y > 1)) return null;
   return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
 }
-let moveT = 0, next = null;
+let moveT = 0, next = null, longT = 0;
 const flush = () => { clearTimeout(moveT); moveT = 0; if (next && held) send('move', next); next = null; };
 cv.addEventListener('pointerdown', e => {
   if (!ctl) return;
   e.preventDefault(); keys.focus();
-  if (e.button === 2) return send('global', { n: 1 });
-  const p = at(e); if (e.button !== 0 || !p || paused) return;
+  const p = at(e);
+  if (e.button === 1) { if (cfg.middle !== 'none') send('global', { n: cfg.middle === 'home' ? 2 : 3 }); return; }
+  if (e.button === 2) {
+    if (cfg.right === 'back') send('global', { n: 1 });
+    // pulsación larga: el dedo se queda quieto lo que Android pide y se levanta solo
+    else if (cfg.right === 'hold' && p && !held && !longT) { send('down', p); longT = setTimeout(() => { longT = 0; send('up', p); }, 700); }
+    return;
+  }
+  if (e.button !== 0 || !p || paused || longT) return;
   held = true; try { cv.setPointerCapture(e.pointerId); } catch {}
   send('down', p);
 });
@@ -109,6 +118,7 @@ cv.addEventListener('pointermove', e => { if (!held) return; next = at(e, true);
 const lift = e => { if (!held) return; next = null; flush(); held = false; send('up', at(e, true)); };
 cv.addEventListener('pointerup', e => { if (e.button === 0) lift(e); });
 cv.addEventListener('pointercancel', lift);
+cv.addEventListener('mousedown', e => { if (ctl && e.button === 1) e.preventDefault(); });   // sin el desplazamiento automático de Chromium
 addEventListener('contextmenu', e => { if (ctl) e.preventDefault(); });
 addEventListener('blur', () => { if (held) { held = false; next = null; send('release'); } });
 
@@ -116,7 +126,7 @@ let wy = 0, wx = 0, wAt = null, wT = 0;
 cv.addEventListener('wheel', e => {
   if (!ctl) return;
   e.preventDefault(); const p = at(e); if (!p) return;
-  const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1.2;   // Chromium da 100 por paso de rueda; aquí un paso son 120
+  const k = (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1.2) * cfg.wheel;   // Chromium da 100 por paso de rueda; aquí un paso son 120
   if (e.shiftKey && !e.deltaX) wx += e.deltaY * k; else { wy += e.deltaY * k; wx += e.deltaX * k; }
   wAt = p;
   if (!wT) wT = setTimeout(() => { wT = 0; const c = v => Math.max(-2400, Math.min(2400, Math.trunc(v))), dy = c(wy), dx = c(wx); wy -= dy; wx -= dx; if (Math.abs(wy) > 2400) wy = 0; if (dy || dx) send('scroll', { dy, dx, ...wAt }); }, 16);
