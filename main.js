@@ -1330,6 +1330,12 @@ app.whenReady().then(() => {
   bridge.on('status', st => { lastBridge = st; send('bridge-status', st); });
   // ---- acciones remotas desde el móvil (act-get / act): lista cerrada, con su propio interruptor ----
   let lastAudio = { vol: -1, mute: false }, lastBright = { supported: false, value: 0 };
+  // Salidas de sonido: el móvil recibe un identificador corto y solo puede elegir una de esta lista
+  let lastOuts = [], lastOut = '', outWant = null;
+  const outId = id => crypto.createHash('sha1').update(String(id)).digest('hex').slice(0, 12);
+  bridge.on('devices', m => { lastOuts = (m && Array.isArray(m.list) ? m.list.flat(3) : []).filter(x => x && typeof x.id === 'string' && x.id && x.name).slice(0, 16); lastOut = String((m && m.current) || ''); if (outWant && outWant.id === lastOut) outWant = null; });
+  // recién elegida, se da por buena un momento: Windows tarda en cambiar. Si al final no cambia, vuelve a salir la de verdad
+  const outNow = () => (outWant && Date.now() - outWant.t < 3000 ? outWant.id : lastOut);
   bridge.on('audio', m => { if (m && typeof m.vol === 'number') lastAudio = { vol: m.vol, mute: !!m.mute }; });
   bridge.on('bright', m => { if (m) lastBright = { supported: !!m.supported, value: Number.isFinite(m.value) ? m.value : 0 }; });
   const TAB_NAMES = { music: 'Música', sound: 'Sonido', bright: 'Brillo', output: 'Salida', conn: 'Conexiones', apps: 'Apps', launcher: 'Lanzador', phone: 'Móvil', system: 'Equipo', settings: 'Ajustes' };
@@ -1358,6 +1364,7 @@ app.whenReady().then(() => {
     return {
       state: { has: !!m, playing: !!m && m.status === 'Playing', title: m ? clean(m.title) : '', artist: m ? clean(m.artist) : '', vol: lastAudio.vol, mute: lastAudio.mute, bright: lastBright.supported ? Math.round(lastBright.value) : -1, bat: lastPcBat ? lastPcBat.pct : -1, chg: !!(lastPcBat && lastPcBat.chg) },
       tabs: c.tabOrder.filter(t => TAB_NAMES[t] && !c.hiddenTabs.includes(t) && !(t === 'bright' && !lastBright.supported)).map(t => [TAB_NAMES[t], t]),
+      outs: lastOuts.map(d => [clean(d.name).slice(0, 80), outId(d.id)]), out: lastOuts.length ? outId(outNow()) : '',
       power: c.remotePower !== false ? { shutAt } : null,
       apps: favs().slice(0, 40).map(f => [clean(f.name).slice(0, 60), appId(f)])
     };
@@ -1463,6 +1470,7 @@ app.whenReady().then(() => {
       else if (a === 'vol' && typeof v === 'number' && Number.isFinite(v)) { const x = Math.min(1, Math.max(0, v)), wasMuted = lastAudio.mute; bridge.send('vol ' + x.toFixed(3)); if (x > 0 && wasMuted) bridge.send('mute 0'); lastAudio = { vol: x, mute: x > 0 ? false : wasMuted }; }
       else if (a === 'mute' && typeof v === 'boolean') { bridge.send('mute ' + (v ? 1 : 0)); lastAudio.mute = v; }
       else if (a === 'bright' && typeof v === 'number' && Number.isFinite(v) && lastBright.supported) { const x = Math.round(Math.min(100, Math.max(0, v))); bridge.send('bright ' + x); lastBright.value = x; }
+      else if (a === 'output' && typeof v === 'string' && /^[0-9a-f]{12}$/.test(v)) { const d = lastOuts.find(x => outId(x.id) === v); if (d) { outWant = { id: d.id, t: Date.now() }; bridge.send('device ' + d.id); } }
       else if (a === 'island') send('toggle');
       else if (a === 'lock' || a === 'sleep' || a === 'shutdown' || a === 'shutdown-cancel') doPower(a, v);
       else if (a === 'tab' && typeof v === 'string' && TAB_NAMES[v] && !settings().hiddenTabs.includes(v)) send('open-panel', v);
