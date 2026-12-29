@@ -370,6 +370,33 @@ function Emit($obj) {
   [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 4))
 }
 
+# Que reproductor se ensena. Windows marca uno como actual, pero puede ser uno en pausa mientras suena otro:
+# manda el que suena; si no suena ninguno, el ultimo ensenado (para que pausa y seguir vayan siempre al mismo).
+$script:lastApp = ''
+$script:lastSessSig = ''
+function Get-Session {
+  $cur = $mgr.GetCurrentSession()
+  try {
+    $all = @(); $sig = @()
+    foreach ($x in $mgr.GetSessions()) {
+      $a = [string]$x.SourceAppUserModelId
+      $st = [string]$x.GetPlaybackInfo().PlaybackStatus
+      $all += @{ s = $x; app = $a; on = ($st -eq 'Playing') }
+      $sig += "$a=$st"
+    }
+    $sig = $sig -join ' | '
+    if ($sig -ne $script:lastSessSig) { $script:lastSessSig = $sig; Log "reproductores: $sig" }
+    $ca = if ($cur) { [string]$cur.SourceAppUserModelId } else { '' }
+    $pick = $null
+    foreach ($want in @($ca, $script:lastApp)) { if (-not $pick -and $want) { foreach ($i in $all) { if (-not $pick -and $i.on -and $i.app -eq $want) { $pick = $i } } } }
+    if (-not $pick) { foreach ($i in $all) { if (-not $pick -and $i.on) { $pick = $i } } }
+    if (-not $pick -and $script:lastApp) { foreach ($i in $all) { if (-not $pick -and $i.app -eq $script:lastApp) { $pick = $i } } }
+    if ($pick) { $script:lastApp = $pick.app; return $pick.s }
+    $script:lastApp = $ca
+  } catch { Log "reproductores: $_" }
+  return $cur
+}
+
 function Get-Thumb($props) {
   try {
     if (-not $props.Thumbnail) { Log 'sin miniatura'; return $null }
@@ -515,10 +542,10 @@ while ($true) {
           $script:appsDue = $true
         }
         'device' { [Audio]::SetDefault($arg); $script:tick = 0; Log "salida cambiada a $arg" }
-        'playpause' { $s = $mgr.GetCurrentSession(); if ($s) { $null = $s.TryTogglePlayPauseAsync() } }
-        'next' { $s = $mgr.GetCurrentSession(); if ($s) { $null = $s.TrySkipNextAsync() } }
-        'prev' { $s = $mgr.GetCurrentSession(); if ($s) { $null = $s.TrySkipPreviousAsync() } }
-        'seek' { $s = $mgr.GetCurrentSession(); if ($s) { $null = $s.TryChangePlaybackPositionAsync([long]([double]::Parse($arg, [System.Globalization.CultureInfo]::InvariantCulture) * 10000000)) } }
+        'playpause' { $s = Get-Session; if ($s) { $null = $s.TryTogglePlayPauseAsync() } }
+        'next' { $s = Get-Session; if ($s) { $null = $s.TrySkipNextAsync() } }
+        'prev' { $s = Get-Session; if ($s) { $null = $s.TrySkipPreviousAsync() } }
+        'seek' { $s = Get-Session; if ($s) { $null = $s.TryChangePlaybackPositionAsync([long]([double]::Parse($arg, [System.Globalization.CultureInfo]::InvariantCulture) * 10000000)) } }
       }
     } catch { Log "orden '$line': $_" }
   }
@@ -610,7 +637,7 @@ while ($true) {
 
   # ---- musica ----
   try {
-    $s = $mgr.GetCurrentSession()
+    $s = Get-Session
     if ($s) {
       $props = Await ($s.TryGetMediaPropertiesAsync()) $tProps
       $status = [string]$s.GetPlaybackInfo().PlaybackStatus

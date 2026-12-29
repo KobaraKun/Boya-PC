@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.45.2 — se enseña el reproductor que suena de verdad
+- Si hay varios reproductores abiertos, Boya elige el que está sonando, aunque Windows tenga marcado otro en pausa. Si no suena ninguno, se queda con el último, para que «seguir» no salte a otro.
+- *Copiar diagnóstico* dice también qué reproductores ve Windows (solo el nombre de la app y si suena, nunca el título).
+
 ## 0.45.1 — la portada ya no se queda en la canción anterior
 - Al pasar de canción, a veces se quedaba la portada de la anterior, en la isla, en el móvil y en el widget: Windows cambia el título antes que la imagen. Ahora Boya la vuelve a mirar durante unos segundos y la corrige.
 
