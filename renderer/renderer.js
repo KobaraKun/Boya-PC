@@ -26,7 +26,12 @@
     const d = duration();
     return d > 0 ? Math.min(p, d) : p;
   };
-  const appName = id => String(id || '').split(/[!.\\]/)[0].replace(/\.exe$/i, '').replace(/^.*_/, '') || '';
+  // Nombre del reproductor a partir del identificador que da Windows (los de la Tienda empiezan por el fabricante: «SpotifyAB.SpotifyMusic_…»).
+  const PLAYER_NAMES = [[/spotify/i, 'Spotify'], [/zunemusic|zunevideo/i, 'Media Player'], [/^msedge|microsoftedge/i, 'Edge'], [/firefox|^308046B0AF4A39CB/i, 'Firefox'], [/applemusic/i, 'Apple Music'], [/itunes/i, 'iTunes'], [/vlc/i, 'VLC']];
+  const appName = id => {
+    const s = String(id || ''), k = PLAYER_NAMES.find(x => x[0].test(s));
+    return k ? k[1] : s.split(/[!.\\]/)[0].replace(/\.exe$/i, '').replace(/^.*_/, '') || '';
+  };
 
   /* ---------- color dominante de la portada ---------- */
   const ACCENTS = { violet: '#7c5cff', blue: '#3b82f6', green: '#22c55e', pink: '#ec4899', orange: '#f59e0b', red: '#ef4444' };

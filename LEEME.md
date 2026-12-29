@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.45.3 — el reproductor sale con su nombre
+- Debajo del artista pone «Spotify» en vez de «SpotifyAB», y lo mismo con Edge, Firefox o el reproductor de Windows («Media Player»).
+
 ## 0.45.2 — se enseña el reproductor que suena de verdad
 - Si hay varios reproductores abiertos, Boya elige el que está sonando, aunque Windows tenga marcado otro en pausa. Si no suena ninguno, se queda con el último, para que «seguir» no salte a otro.
 - *Copiar diagnóstico* dice también qué reproductores ve Windows (solo el nombre de la app y si suena, nunca el título).
