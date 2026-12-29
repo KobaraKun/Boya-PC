@@ -138,12 +138,20 @@ function sampleSys2() {
 function wantSys() {
   sysWant = Date.now() + 10 * 60e3;
   if (!sysTimer2) {
-    sampleSys2();
+    sampleSys2(); setTimeout(sampleSys2, 400);   // el uso se mide entre dos lecturas: la segunda, enseguida
     sysTimer2 = setInterval(() => { if (Date.now() > sysWant) { clearInterval(sysTimer2); sysTimer2 = null; prevCpu2 = null; sysPct.cpu = null; syncHw(); return; } sampleSys2(); }, 5000);
   }
   syncHw();
 }
 let lastHwData = null, lastHwAt = 0;
+// Gráficas que tiene el PC. La primera lectura (parcial) solo trae la NVIDIA: con esto el móvil recibe siempre las mismas, aunque alguna aún sin dato
+let knownGpus = [];
+function gpusNow(fresh) {
+  if (fresh && !fresh.partial && fresh.gpus && fresh.gpus.length) return fresh.gpus;
+  const g = fresh && fresh.gpu;
+  if (!knownGpus.length) return g && g.name ? [{ name: g.name, kind: 'dedicated', util: g.util ?? null, temp: g.temp ?? null, memUsed: g.memUsed ?? null, memTotal: g.memTotal ?? null }] : [];
+  return knownGpus.map(k => g && k.kind === 'dedicated' && k.name === g.name ? { ...k, util: g.util ?? null, temp: g.temp ?? null, memUsed: g.memUsed ?? null } : { ...k });
+}
 let hotCount = 0, lastAlert = {};   // avisos del PC al móvil: muestras seguidas calientes y último aviso de cada tipo
 const DOCK_H = 330;                 // alto de la ventana del dock (deja sitio a las vistas previas)
 const DOCK_URL = pathToFileURL(path.join(__dirname, 'renderer', 'dock.html')).href;
@@ -1455,7 +1463,7 @@ app.whenReady().then(() => {
       const g = fresh && fresh.gpu;
       if (msg.live === true) { sysLive = Date.now() + 20e3; syncHw(); clearTimeout(sysLiveT); sysLiveT = setTimeout(syncHw, 21e3); }
       const tot = Math.round(total / 1073741824 * 10) / 10, used = Math.round((total - free) / 1073741824 * 10) / 10;
-      const gp = (fresh && fresh.gpus || []).map(x => ({ n: x.name.slice(0, 40), k: x.kind === 'dedicated' ? 'd' : 'i', u: x.util === null ? -1 : Math.round(x.util), t: x.temp === null ? -1 : Math.round(x.temp), mu: x.memUsed === null ? -1 : Math.round(x.memUsed), mt: x.memTotal === null ? -1 : Math.round(x.memTotal) }));
+      const gp = gpusNow(fresh).map(x => ({ n: x.name.slice(0, 40), k: x.kind === 'dedicated' ? 'd' : 'i', u: x.util == null ? -1 : Math.round(x.util), t: x.temp == null ? -1 : Math.round(x.temp), mu: x.memUsed == null ? -1 : Math.round(x.memUsed), mt: x.memTotal == null ? -1 : Math.round(x.memTotal) }));
       // la gráfica «principal» (la que ya usaban los widgets): la dedicada si la hay; si no, la única
       const main = gp.find(x => x.k === 'd') || gp[0];
       st.state.sys = {
@@ -1555,7 +1563,7 @@ app.whenReady().then(() => {
   }
   const { HwWatcher } = require('./hwwatch');
   hw = new HwWatcher();
-  hw.on('hw', m => { lastHwData = m; lastHwAt = Date.now(); send('hw', m); tempAlertCheck(m); });
+  hw.on('hw', m => { if (m && !m.partial && m.gpus && m.gpus.length) knownGpus = m.gpus.map(x => ({ name: x.name, kind: x.kind, util: null, temp: null, memUsed: null, memTotal: x.memTotal ?? null })); lastHwData = m; lastHwAt = Date.now(); send('hw', m); tempAlertCheck(m); });
   const { WinWatcher } = require('./winwatch');
   dockWatch = new WinWatcher();
   let curWins = [];                 // ventanas abiertas (con la pantalla en la que está cada una)

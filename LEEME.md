@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.44.1 — datos del equipo completos en Windows en español
+- La **velocidad de internet**, la temperatura del procesador y su frecuencia no salían si Windows no estaba en inglés: ahora se leen de una forma que no depende del idioma.
+- En el móvil, «Equipo en vivo» recibe siempre las mismas gráficas: ya no pasa de dos a una y otra vez a dos. El procesador sale antes.
+
 ## 0.44.0 — ajustes de «Pantalla y control»
 - Grupo nuevo en **Ajustes → Pantalla y control**, con lo de compartir pantalla que antes estaba mezclado en «Boya Móvil».
 - **Ventana del móvil**: tamaño al abrir (pequeña, mediana, grande o la última que usaste), abrir siempre encima y qué botones salen en la barra.

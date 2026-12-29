@@ -72,6 +72,32 @@ function Build-Gpus($nvGpu, $luids) {
   return $out
 }
 
+# ---- Velocidad de red: suma de las tarjetas reales, por lo que han crecido sus bytes desde la lectura anterior ----
+$script:netPrev = $null; $script:netAt = $null
+function Get-NetSpeed {
+  $now = @{}
+  foreach ($i in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+    if ([string]$i.OperationalStatus -ne 'Up') { continue }
+    if (@('Loopback', 'Tunnel') -contains [string]$i.NetworkInterfaceType) { continue }
+    # sin filtros ni adaptadores virtuales, que repetirían los mismos bytes
+    if ([string]$i.Description -match 'isatap|Loopback|Teredo|6to4|Pseudo|vEthernet|VirtualBox|VMware|Bluetooth|WAN Miniport|Hyper-V|Tunnel|Filter|Scheduler|Npcap|Driver|WFP|QoS|Lightweight') { continue }
+    $b = $i.GetIPStatistics()
+    $now[[string]$i.Id] = @([double]$b.BytesReceived, [double]$b.BytesSent)
+  }
+  $t = [DateTime]::UtcNow; $prev = $script:netPrev; $at = $script:netAt
+  $script:netPrev = $now; $script:netAt = $t
+  if ($null -eq $prev -or $now.Count -eq 0) { return $null }
+  $dt = ($t - $at).TotalSeconds
+  if ($dt -lt 0.2) { return $null }
+  $rx = 0.0; $tx = 0.0
+  foreach ($k in @($now.Keys)) {
+    if (-not $prev.ContainsKey($k)) { continue }
+    $rx += [math]::Max(0, $now[$k][0] - $prev[$k][0]); $tx += [math]::Max(0, $now[$k][1] - $prev[$k][1])
+  }
+  return [ordered]@{ rx = [math]::Round($rx / $dt); tx = [math]::Round($tx / $dt) }
+}
+try { $null = Get-NetSpeed } catch { }   # punto de partida
+
 [Console]::Out.WriteLine('{"type":"ready"}')
 $first = $true
 while ($true) {
@@ -88,25 +114,18 @@ while ($true) {
   # los contadores de Windows tardan varios segundos: lo de la NVIDIA, que es inmediato, se manda ya la primera vez
   if ($first) { $first = $false; if ($o.gpu) { try { $o.partial = $true; [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4)) } catch { }; $o.partial = $false } }
   try {
-    $s = (Get-Counter -Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -ErrorAction Stop).CounterSamples
-    if ($s) { $sum = ($s | Measure-Object -Property CookedValue -Sum).Sum; $o.gpuUtil = [math]::Round([math]::Min(100, $sum), 0) }
-  } catch { }
-  try { $o.gpus = @(Build-Gpus $o.gpu (Get-LuidStats)) } catch { Log "gpus: $_" }
+    $lu = Get-LuidStats
+    if ($lu.Count -gt 0) { $sum = 0.0; foreach ($k in @($lu.Keys)) { $sum += $lu[$k].util }; $o.gpuUtil = [math]::Round([math]::Min(100, $sum), 0) }
+    $o.gpus = @(Build-Gpus $o.gpu $lu)
+  } catch { Log "gpus: $_" }
+  # Red, temperatura y frecuencia: con Get-Counter habría que pedirlas con el nombre traducido al idioma de Windows; por .NET y CIM, no
+  try { $o.net = Get-NetSpeed } catch { Log "red: $_" }
   try {
-    # Velocidad de red: suma de las tarjetas reales (sin filtros ni adaptadores virtuales, que repetirían los mismos bytes)
-    $rx = 0.0; $tx = 0.0
-    foreach ($c in (Get-Counter -Counter '\Network Interface(*)\Bytes Received/sec', '\Network Interface(*)\Bytes Sent/sec' -ErrorAction Stop).CounterSamples) {
-      if ($c.InstanceName -match 'isatap|Loopback|Teredo|6to4|Pseudo|vEthernet|VirtualBox|VMware|Bluetooth|WAN Miniport|Hyper-V|Tunnel|Filter|Scheduler|Npcap|Driver|WFP|QoS|Lightweight') { continue }
-      if ($c.Path -match 'received') { $rx += $c.CookedValue } else { $tx += $c.CookedValue }
-    }
-    $o.net = [ordered]@{ rx = [math]::Round($rx); tx = [math]::Round($tx) }
+    $t = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop | ForEach-Object { if ($_.HighPrecisionTemperature -gt 0) { $_.HighPrecisionTemperature / 10 - 273.15 } else { $_.Temperature - 273.15 } } | Where-Object { $_ -gt 1 -and $_ -lt 130 })
+    if ($t.Count -gt 0) { $o.temp = [math]::Round(($t | Measure-Object -Maximum).Maximum, 0) }
   } catch { }
   try {
-    $t = (Get-Counter -Counter '\Thermal Zone Information(*)\Temperature' -ErrorAction Stop).CounterSamples | ForEach-Object { $_.CookedValue - 273.15 } | Where-Object { $_ -gt 1 -and $_ -lt 130 }
-    if ($t) { $o.temp = [math]::Round(($t | Measure-Object -Maximum).Maximum, 0) }
-  } catch { }
-  try {
-    $fq = (Get-Counter -Counter '\Processor Information(_Total)\Processor Frequency' -ErrorAction Stop).CounterSamples[0].CookedValue
+    $fq = (Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter "Name='_Total'" -ErrorAction Stop | Select-Object -First 1).ProcessorFrequency
     if ($fq -gt 0) { $o.mhz = [math]::Round($fq, 0) }
   } catch { }
   try { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4)) } catch { Log "salida: $_" }
