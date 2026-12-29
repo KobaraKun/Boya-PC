@@ -1470,6 +1470,7 @@ app.whenReady().then(() => {
         cpu: sysPct.cpu === null ? -1 : sysPct.cpu, ram: Math.round((1 - free / total) * 100), ramUsed: used, ramTotal: tot,
         gpu: main && main.u >= 0 ? main.u : (g && Number.isFinite(g.util) ? Math.round(g.util) : (fresh && Number.isFinite(fresh.gpuUtil) ? Math.round(fresh.gpuUtil) : -1)),
         temp: fresh ? Math.round(Math.max((g && g.temp) || 0, fresh.temp || 0)) || -1 : -1,
+        mhz: fresh && fresh.mhz > 0 ? Math.round(fresh.mhz) : -1,
         gpus: gp,
         net: (() => { measurePing(); const n = netNow(); return { dn: n.rx === null ? -1 : n.rx, up: n.tx === null ? -1 : n.tx, ping: n.ping === null ? -1 : n.ping }; })()
       };
