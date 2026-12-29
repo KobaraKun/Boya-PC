@@ -466,6 +466,9 @@ try {
 $lastAppsSig = ''
 $thumbSent = $false
 $thumbTries = 0
+$lastThumb = ''
+$thumbLook = 0
+$thumbAt = [DateTime]::MinValue
 $hadMedia = $true
 $lastVol = -1.0
 $lastMute = $null
@@ -620,7 +623,7 @@ while ($true) {
       }
       if ($dur -gt 0 -and $pos -gt $dur) { $pos = $dur }
       $key = "$($props.Artist)|$($props.Title)"
-      if ($key -ne $lastKey) { $lastKey = $key; $thumbSent = $false; $thumbTries = 0 }
+      if ($key -ne $lastKey) { $lastKey = $key; $thumbSent = $false; $thumbTries = 0; $thumbLook = 0 }
       Emit @{ type = 'media'; has = $true; key = $key; title = [string]$props.Title; artist = [string]$props.Artist
               album = [string]$props.AlbumTitle; app = [string]$s.SourceAppUserModelId
               status = $status; pos = [Math]::Round($pos, 2); dur = [Math]::Round($dur, 2) }
@@ -628,7 +631,13 @@ while ($true) {
       if (-not $thumbSent -and $thumbTries -lt 6) {
         $thumbTries++
         $b64 = Get-Thumb $props
-        if ($b64) { $thumbSent = $true; Emit @{ type = 'thumb'; key = $key; data = $b64 } }
+        if ($b64) { $thumbSent = $true; $lastThumb = $b64; $thumbAt = [DateTime]::UtcNow.AddSeconds(1.5); Emit @{ type = 'thumb'; key = $key; data = $b64 } }
+      } elseif ($thumbSent -and $thumbLook -lt 4 -and [DateTime]::UtcNow -ge $thumbAt) {
+        # Al cambiar de cancion, el titulo llega antes que la imagen y Windows aun da la anterior: se vuelve a mirar unas veces
+        $thumbLook++
+        $thumbAt = [DateTime]::UtcNow.AddSeconds(2 * $thumbLook + 1)
+        $b64 = Get-Thumb $props
+        if ($b64 -and $b64 -cne $lastThumb) { $lastThumb = $b64; Emit @{ type = 'thumb'; key = $key; data = $b64 } }
       }
     } elseif ($hadMedia) {
       $hadMedia = $false; $lastKey = ''

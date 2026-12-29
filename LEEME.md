@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.45.1 — la portada ya no se queda en la canción anterior
+- Al pasar de canción, a veces se quedaba la portada de la anterior, en la isla, en el móvil y en el widget: Windows cambia el título antes que la imagen. Ahora Boya la vuelve a mirar durante unos segundos y la corrige.
+
 ## 0.45.0 — elegir la salida de sonido desde el móvil
 - Con Boya Móvil 1.26, en «Ajustes del PC» se ve por dónde suena el PC y se puede cambiar de salida, igual que en la pestaña **Salida** de la isla. El móvil solo puede elegir una de las salidas que ya están activas, y respeta el interruptor «Dejar que el móvil controle el PC».
 
