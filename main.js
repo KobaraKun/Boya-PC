@@ -129,9 +129,9 @@ let dockWatch = null;               // lector de ventanas abiertas
 let hw = null, hwPanel = false, hwGrace = 0, hwGraceT = null, sysFirst = null;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
 let lastPcBat = null;               // batería del PC (la lee la ventana); sirve para el widget del móvil
 // Datos de equipo para el widget del móvil: solo se miden mientras algún widget los pide (10 min desde la última petición)
-let sysLiveT = null, sysLive = 0, sysWant = 0, sysTimer2 = null, sysPct = { cpu: null }, prevCpu2 = null;
+let sysLiveT = null, sysLive = 0, sysWant = 0, sysTimer2 = null, sysPct = { cpu: null }, prevCpu2 = null, sysAt = 0;
 function sampleSys2() {
-  const now = cpuNow();
+  const now = cpuNow(); sysAt = Date.now();
   if (prevCpu2) { const dt = now.total - prevCpu2.total, di = now.idle - prevCpu2.idle; sysPct.cpu = dt > 0 ? Math.max(0, Math.min(100, Math.round((1 - di / dt) * 100))) : 0; }
   prevCpu2 = now;
 }
@@ -144,6 +144,22 @@ function wantSys() {
   syncHw();
 }
 let lastHwData = null, lastHwAt = 0;
+let lastFull = null, lastFullAt = 0, lastNet = null, lastNetAt = 0;
+function hwSeen(m) {
+  const now = Date.now(); lastHwData = m; lastHwAt = now;
+  if (m && !m.partial) { lastFull = m; lastFullAt = now; }
+  if (m && m.net) { lastNet = m.net; lastNetAt = now; }
+}
+// Lo último que se sabe. Al cambiar de ritmo el lector se reinicia y tarda unos segundos: mientras tanto vale la lectura completa anterior (hasta 20 s)
+function hwNow() {
+  const now = Date.now(), m = lastHwData && now - lastHwAt < 20e3 ? lastHwData : null, f = lastFull && now - lastFullAt < 20e3 ? lastFull : null;
+  let r = m;
+  if (f && (!m || m.partial)) {
+    const g = m && m.gpu;
+    r = !g ? f : { ...f, gpu: g, gpus: f.gpus && f.gpus.map(x => (x.kind === 'dedicated' && x.name === g.name ? { ...x, util: g.util ?? null, temp: g.temp ?? null, memUsed: g.memUsed ?? null } : x)) };
+  }
+  return r && !r.net && lastNet && now - lastNetAt < 20e3 ? { ...r, net: lastNet } : r;
+}
 // Gráficas que tiene el PC. La primera lectura (parcial) solo trae la NVIDIA: con esto el móvil recibe siempre las mismas, aunque alguna aún sin dato
 let knownGpus = [];
 function gpusNow(fresh) {
@@ -990,7 +1006,7 @@ function measurePing() {
   sock.once('timeout', () => done(null)); sock.once('error', () => done(null));
 }
 function netNow() {
-  const h = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;
+  const h = hwNow();
   return h && h.net ? { rx: h.net.rx, tx: h.net.tx, ping: lastPing } : { rx: null, tx: null, ping: lastPing };
 }
 function sendSys() {
@@ -1459,9 +1475,9 @@ app.whenReady().then(() => {
     if (typeof msg.art === 'string') { const c = cover(); st.state.artKey = c ? c.k : ''; if (c && c.k !== msg.art) st.art = c.d; }
     if (msg.sys === true) {
       wantSys();
-      const total = os.totalmem(), free = os.freemem(), fresh = lastHwData && Date.now() - lastHwAt < 20e3 ? lastHwData : null;
+      const total = os.totalmem(), free = os.freemem(), fresh = hwNow();
       const g = fresh && fresh.gpu;
-      if (msg.live === true) { sysLive = Date.now() + 20e3; syncHw(); clearTimeout(sysLiveT); sysLiveT = setTimeout(syncHw, 21e3); }
+      if (msg.live === true) { if (sysPct.cpu !== null && Date.now() - sysAt > 2000) sampleSys2(); sysLive = Date.now() + 20e3; syncHw(); clearTimeout(sysLiveT); sysLiveT = setTimeout(syncHw, 21e3); }
       const tot = Math.round(total / 1073741824 * 10) / 10, used = Math.round((total - free) / 1073741824 * 10) / 10;
       const gp = gpusNow(fresh).map(x => ({ n: x.name.slice(0, 40), k: x.kind === 'dedicated' ? 'd' : 'i', u: x.util == null ? -1 : Math.round(x.util), t: x.temp == null ? -1 : Math.round(x.temp), mu: x.memUsed == null ? -1 : Math.round(x.memUsed), mt: x.memTotal == null ? -1 : Math.round(x.memTotal) }));
       // la gráfica «principal» (la que ya usaban los widgets): la dedicada si la hay; si no, la única
@@ -1564,7 +1580,7 @@ app.whenReady().then(() => {
   }
   const { HwWatcher } = require('./hwwatch');
   hw = new HwWatcher();
-  hw.on('hw', m => { if (m && !m.partial && m.gpus && m.gpus.length) knownGpus = m.gpus.map(x => ({ name: x.name, kind: x.kind, util: null, temp: null, memUsed: null, memTotal: x.memTotal ?? null })); lastHwData = m; lastHwAt = Date.now(); send('hw', m); tempAlertCheck(m); });
+  hw.on('hw', m => { if (m && !m.partial && m.gpus && m.gpus.length) knownGpus = m.gpus.map(x => ({ name: x.name, kind: x.kind, util: null, temp: null, memUsed: null, memTotal: x.memTotal ?? null })); hwSeen(m); send('hw', m); tempAlertCheck(m); });
   const { WinWatcher } = require('./winwatch');
   dockWatch = new WinWatcher();
   let curWins = [];                 // ventanas abiertas (con la pantalla en la que está cada una)

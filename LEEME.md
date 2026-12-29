@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.44.3 — «Equipo en vivo» sin huecos
+- Al abrir «Equipo en vivo» en el móvil, la gráfica integrada, los GHz y la velocidad de internet desaparecían unos segundos: ahora se mantiene la última lectura hasta que llega la nueva.
+- El procesador se mide más a menudo mientras miras «Equipo en vivo».
+
 ## 0.44.2 — frecuencia del procesador en el móvil
 - «Equipo en vivo» de Boya Móvil 1.25 enseña también los GHz del procesador.
 

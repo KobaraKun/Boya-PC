@@ -81,8 +81,8 @@ function Get-NetSpeed {
     if (@('Loopback', 'Tunnel') -contains [string]$i.NetworkInterfaceType) { continue }
     # sin filtros ni adaptadores virtuales, que repetirían los mismos bytes
     if ([string]$i.Description -match 'isatap|Loopback|Teredo|6to4|Pseudo|vEthernet|VirtualBox|VMware|Bluetooth|WAN Miniport|Hyper-V|Tunnel|Filter|Scheduler|Npcap|Driver|WFP|QoS|Lightweight') { continue }
-    $b = $i.GetIPStatistics()
-    $now[[string]$i.Id] = @([double]$b.BytesReceived, [double]$b.BytesSent)
+    # si una tarjeta no contesta, las demás siguen contando
+    try { $b = $i.GetIPStatistics(); $now[[string]$i.Id] = @([double]$b.BytesReceived, [double]$b.BytesSent) } catch { }
   }
   $t = [DateTime]::UtcNow; $prev = $script:netPrev; $at = $script:netAt
   $script:netPrev = $now; $script:netAt = $t
@@ -92,7 +92,7 @@ function Get-NetSpeed {
   $rx = 0.0; $tx = 0.0
   foreach ($k in @($now.Keys)) {
     if (-not $prev.ContainsKey($k)) { continue }
-    $rx += [math]::Max(0, $now[$k][0] - $prev[$k][0]); $tx += [math]::Max(0, $now[$k][1] - $prev[$k][1])
+    $rx += [math]::Max(0.0, $now[$k][0] - $prev[$k][0]); $tx += [math]::Max(0.0, $now[$k][1] - $prev[$k][1])
   }
   return [ordered]@{ rx = [math]::Round($rx / $dt); tx = [math]::Round($tx / $dt) }
 }
