@@ -229,14 +229,28 @@
   function restOver() {
     clearTimeout(S.restTimer);
     if (S.pressed) return;
-    S.restTimer = setTimeout(async () => {
-      // Al atravesarla, Windows no avisa de que el ratón se ha ido por arriba: se pregunta dónde está de verdad.
-      const r = island.getBoundingClientRect(), at = api.cursorIn ? await api.cursorIn({ x: r.left, y: r.top, w: r.width, h: r.height }) : true;
-      if (!at || !tucked() || S.pressed) return;
+    S.restTimer = setTimeout(() => {
+      if (!tucked() || S.pressed || !overIsland()) return;
       S.peek = true; S.hover = true; paintTuck(); api.setIgnoreMouse(false);
       if (S.cfg.expandOn === 'hover') expand();
     }, REST_MS);
   }
+  // Dónde está el ratón mientras hay una ventana debajo: lo mira main.js, porque a una ventana que se atraviesa no siempre le llega.
+  const overIsland = () => { const c = S.cur, r = island.getBoundingClientRect(); return !!c && c.x >= r.left && c.x <= r.right && c.y >= r.top - 1 && c.y <= r.bottom; };
+  if (api.onCursor) api.onCursor(c => {
+    S.cur = c || null;
+    if (island.dataset.mode !== 'compact') return;
+    const over = overIsland();
+    if (tucked()) {
+      if (!over) { S.pressed = false; S.anchor = null; clearTimeout(S.restTimer); return; }
+      // un temblor de un par de píxeles es estar quieto
+      if (S.anchor && Math.abs(c.x - S.anchor.x) + Math.abs(c.y - S.anchor.y) <= 3) return;
+      S.anchor = c; restOver();
+    } else if (S.peek) {
+      clearTimeout(S.tuckTimer);
+      if (!over) S.tuckTimer = setTimeout(() => { if (island.dataset.mode === 'compact' && !overIsland()) { S.peek = false; S.anchor = null; paintTuck(); } }, TUCK_MS);
+    }
+  });
   // Un clic o un arrastre ahí es para la ventana de debajo: no se abre hasta apartar el ratón y volver.
   if (api.onUnderPress) api.onUnderPress(() => { if (tucked()) { S.pressed = true; clearTimeout(S.restTimer); } });
   // Lo que cuenta la pastillita además de la raya: música, batería baja (portátil y móvil) y cuántos avisos del móvil no has visto.
@@ -293,10 +307,9 @@
   }
   function toggle() { island.dataset.mode === 'expanded' ? collapse() : expand(); }
 
-  island.addEventListener('mousemove', e => { if (tucked() && (e.movementX || e.movementY)) restOver(); });
   island.addEventListener('mouseenter', () => {
+    if (tucked()) return;                     // el ratón la atraviesa: de eso se encarga onCursor
     clearTimeout(S.tuckTimer);
-    if (tucked()) { S.pressed = false; restOver(); return; }
     S.hover = true; clearTimeout(S.leaveTimer); api.setIgnoreMouse(false);
     if (S.cfg.expandOn === 'hover' && island.dataset.mode === 'compact') {
       clearTimeout(S.hoverTimer);
@@ -304,7 +317,7 @@
     }
   });
   island.addEventListener('mouseleave', () => {
-    S.hover = false; clearTimeout(S.hoverTimer); clearTimeout(S.restTimer);
+    S.hover = false; clearTimeout(S.hoverTimer);
     if (S.peek) { clearTimeout(S.tuckTimer); S.tuckTimer = setTimeout(() => { if (!S.hover) { S.peek = false; paintTuck(); } }, TUCK_MS); }
     if (!anyDrag()) api.setIgnoreMouse(true); // durante un arrastre la ventana sigue recibiendo el ratón
     if (island.dataset.mode === 'expanded' && !anyDrag() && !S.typing) {

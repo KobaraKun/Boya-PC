@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('boya', {
   onToggle: on('toggle'),
   onUnder: on('under'),
   onUnderPress: on('under-press'),
-  cursorIn: r => ipcRenderer.invoke('cursor-in', r),
+  onCursor: on('cursor'),
   onDevices: on('devices'),
   onBright: on('bright'),
   onApps: on('apps'),

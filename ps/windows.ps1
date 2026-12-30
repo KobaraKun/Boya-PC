@@ -229,10 +229,13 @@ public static class BoyaWin {
     return f;
   }
 
+  static bool lastTap = false;
   // ¿Se está pulsando el ratón en esa zona? Solo el ratón: no se mira ninguna tecla.
   public static bool Pressed(int x, int y, int w, int h) {
-    bool b = GetAsyncKeyState(1) != 0;
-    if (GetAsyncKeyState(2) != 0) b = true;
+    int a = GetAsyncKeyState(1), c = GetAsyncKeyState(2);
+    bool held = ((a | c) & 0x8000) != 0, tap = ((a | c) & 1) != 0;   // pulsado ahora, o entre dos miradas
+    bool b = held || (tap && !lastTap);                              // si esa marca se queda puesta, cuenta una vez
+    lastTap = tap;
     if (!b) return false;
     POINT p;
     return GetCursorPos(out p) && p.X >= x && p.X < x + w && p.Y >= y && p.Y < y + h;

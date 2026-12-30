@@ -78,6 +78,28 @@ function place() {
   win.setBounds({ x: Math.round(cx - w / 2), y: y + top, width: w, height: h });
   win.webContents.setZoomFactor(scale);
 }
+// Con una ventana debajo el ratón atraviesa la isla, y no hay que fiarse de que Windows avise a una ventana que se atraviesa: se mira dónde está.
+// Solo se cuenta cuando anda por la isla ({ x, y } dentro de la ventana); al irse, null. Si lo lleva el móvil tampoco: no puede abrir Boya.
+const NEAR_H = 60;
+let curTimer = null, curLast = null;
+function watchCursor(on) {
+  clearInterval(curTimer); curTimer = null;
+  if (curLast) { curLast = null; send('cursor', null); }
+  if (!on) return;
+  curTimer = setInterval(() => {
+    try {
+      if (!win || win.isDestroyed()) return;
+      let p = null;
+      if (win.isVisible() && !ctlGuard) {
+        const c = screen.getCursorScreenPoint(), b = win.getBounds(), z = win.webContents.getZoomFactor() || 1, x = (c.x - b.x) / z, y = (c.y - b.y) / z;
+        if (x >= 0 && x <= W && y >= 0 && y <= NEAR_H) p = { x, y };
+      }
+      if (p ? curLast && p.x === curLast.x && p.y === curLast.y : !curLast) return;
+      curLast = p; send('cursor', p);
+    } catch {}
+  }, 80);
+  curTimer.unref();
+}
 // Sitio de la isla cerrada, en píxeles de verdad: ahí se mira si hay una ventana debajo.
 function islandZone() {
   try {
@@ -1575,12 +1597,6 @@ app.whenReady().then(() => {
     wantIgnore = !!ignore;
     if (win) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
   });
-  // ¿Está el ratón de verdad sobre esa parte de la isla? (y no lo lleva el móvil, que no puede abrir Boya)
-  ipcHandle('cursor-in', (_e, r) => {
-    if (!win || win.isDestroyed() || ctlGuard || !r || !['x', 'y', 'w', 'h'].every(k => Number.isFinite(r[k]))) return false;
-    const c = screen.getCursorScreenPoint(), b = win.getBounds(), z = win.webContents.getZoomFactor() || 1, x = (c.x - b.x) / z, y = (c.y - b.y) / z;
-    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-  });
   const CMDS = new Set(['vol', 'mute', 'playpause', 'next', 'prev', 'seek', 'device', 'bright', 'wifi', 'bt', 'appson', 'appvol', 'appmute']);
   ipcOn('cmd', (_e, name, arg) => {
     if (typeof name !== 'string' || !CMDS.has(name)) return;
@@ -1669,7 +1685,7 @@ app.whenReady().then(() => {
     if (id !== fsDisp) { fsDisp = id; applyFs(); }
   });
   dockWatch.on('press', () => { if (under) send('under-press', true); });
-  dockWatch.on('under', on => { if (on !== under) { under = on; send('under', on); } });
+  dockWatch.on('under', on => { if (on !== under) { under = on; send('under', on); watchCursor(on); } });
   dockWatch.on('wins', list => {
     const main = dockDisplay().id, out = [];
     for (const w of Array.isArray(list) ? list.slice(0, 200) : []) {
