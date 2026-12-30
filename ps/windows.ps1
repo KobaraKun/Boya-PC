@@ -1,6 +1,6 @@
 # Lista de ventanas abiertas para el dock de Boya (proceso aparte: si falla, el resto de Boya no se entera).
 # Emite JSON por lineas {"type":"wins","list":[...]} y {"type":"fs","on":true,"x":..,"y":..} (app a pantalla completa) y recibe ordenes por stdin:
-#   list on|off · fs on|off · self <pid de Boya> · focus <hwnd> · min <hwnd> · close <hwnd>
+#   start <x y ancho alto> (contesta donde esta el boton Inicio de esa pantalla) · list on|off · fs on|off · self <pid de Boya> · focus <hwnd> · min <hwnd> · close <hwnd>
 $ErrorActionPreference = 'Continue'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8
@@ -216,6 +216,19 @@ public static class BoyaWin {
     return hit;
   }
 
+  // Barra de tareas de la pantalla que ocupa ese rectángulo, o 0.
+  public static long Tray(int x, int y, int w, int h0) {
+    long f = 0;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      string c = Cls(h); RECT r;
+      if ((c != "Shell_SecondaryTrayWnd" && c != "Shell_TrayWnd") || !IsWindowVisible(h) || !GetWindowRect(h, out r)) return true;
+      int cx = (r.Left + r.Right) / 2, cy = (r.Top + r.Bottom) / 2;
+      if (cx < x || cx >= x + w || cy < y || cy >= y + h0) return true;
+      f = h.ToInt64(); return false;
+    }, IntPtr.Zero);
+    return f;
+  }
+
   // ¿Se está pulsando el ratón en esa zona? Solo el ratón: no se mira ninguna tecla.
   public static bool Pressed(int x, int y, int w, int h) {
     bool b = GetAsyncKeyState(1) != 0;
@@ -248,6 +261,26 @@ try { [BoyaWin]::Init() } catch { Log "Init: $_" }
 [BoyaWin]::StartReader()
 [Console]::Out.WriteLine('{"type":"ready"}')
 
+# Sitio del boton Inicio en la barra de tareas de una pantalla. La tecla Windows lo abre siempre en la principal.
+function Send-Start($arg) {
+  $at = ''
+  try {
+    if ($arg -match '^(-?\d+) (-?\d+) (\d+) (\d+)$') {
+      $x = [int]$Matches[1]; $y = [int]$Matches[2]; $w = [int]$Matches[3]; $h = [int]$Matches[4]
+      Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+      $t = [BoyaWin]::Tray($x, $y, $w, $h)
+      if ($t -ne 0) {
+        $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'StartButton')
+        $b = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$t).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+        if ($b) {
+          $r = $b.Current.BoundingRectangle
+          if (-not $r.IsEmpty) { $at = ',"x":' + [int]($r.X + $r.Width / 2) + ',"y":' + [int]($r.Y + $r.Height / 2) }
+        }
+      }
+    }
+  } catch { Log "inicio: $_" }
+  [Console]::Out.WriteLine('{"type":"start"' + $at + '}')
+}
 $on = $false
 $fsOn = $false
 $fsLast = $null
@@ -270,6 +303,7 @@ while ($true) {
         'list'  { $on = ($arg -eq 'on'); $last = ''; $due = 0 }
         'fs'    { $fsOn = ($arg -eq 'on'); $fsLast = $null; $fsDue = 0 }
         'under' { if ($arg -match '^(-?\d+) (-?\d+) (\d+) (\d+)$') { $zone = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4]) } else { $zone = $null }; $unLast = $null; $unDue = 0 }
+        'start' { Send-Start $arg }
         'self'  { $self = [uint32]$arg }
         'focus' { $null = [BoyaWin]::Focus([long]$arg); $due = 0 }
         'min'   { [BoyaWin]::Minimize([long]$arg); $due = 0 }

@@ -6,6 +6,9 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.47.1 — Inicio se abre en el móvil
+- Con el móvil como segunda pantalla, el botón **Inicio** abre el menú en la pantalla del móvil y no en la del portátil.
+
 ## 0.47.0 — la isla se aparta
 - Cuando hay una ventana debajo, la isla cerrada se encoge a una **pastillita con una raya** que el ratón atraviesa: puedes hacer clic en las pestañas o agarrar la ventana por ahí y moverla.
 - **Deja el ratón quieto encima** un momento y la isla vuelve a salir; al apartarlo, se encoge otra vez. Si haces clic o arrastras algo ahí, no se abre.

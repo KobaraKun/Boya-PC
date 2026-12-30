@@ -6,14 +6,15 @@ const path = require('path');
 
 const EXE = path.join(__dirname, 'bin', 'boya-control.exe').replace('app.asar', 'app.asar.unpacked');
 const PING = 3, END = 4, MOVE = 30, DOWN = 31, UP = 32, WHEEL = 33, KEY = 34, TEXT = 35, RELEASE = 36;
+const WIN = 91;
 const ON = 20, OFF = 21, PAUSED = 22, FREE = 23, IS_BOYA = 24, DENIED = 25;
 const GRANT_MS = 20000, PER_S = 400, BURST = 2000, MAX_TEXT = 400;
 
 class Control {
-  /** d: { enabled(), pid, rect(), active(on), paused(on), toast(t), exe, pre, idleMin() minutos sin uso, idleMs (pruebas) } */
+  /** d: { enabled(), pid, rect(), active(on), paused(on), toast(t), exe, pre, idleMin() minutos sin uso, idleMs (pruebas), startAt(rect) sitio del botón Inicio en la pantalla compartida, o null } */
   constructor(d) {
     this.d = d; this.exe = d.exe || EXE; this.pre = d.pre || [];
-    this.sid = ''; this.conn = null; this.proc = null; this.on = false; this.isPaused = false; this.idle = null; this.grantT = null; this.credit = BURST; this.at = 0;
+    this.sid = ''; this.conn = null; this.proc = null; this.on = false; this.isPaused = false; this.idle = null; this.grantT = null; this.credit = BURST; this.at = 0; this.win = false;
   }
 
   available() { return (process.platform === 'win32' || this.pre.length > 0) && fs.existsSync(this.exe); }
@@ -25,7 +26,7 @@ class Control {
   accept(msg, conn) {
     if (!this.d.enabled() || !this.sid || msg.sid !== this.sid || this.conn || this.proc || !this.available()) return false;
     const r = this.d.rect(); if (!r) return false;
-    clearTimeout(this.grantT); this.conn = conn; this.on = false; this.isPaused = false; this.credit = BURST; this.at = Date.now();
+    clearTimeout(this.grantT); this.conn = conn; this.on = false; this.isPaused = false; this.win = false; this.credit = BURST; this.at = Date.now();
     let p;
     try { p = spawn(this.exe, [...this.pre, String(this.d.pid), ...[r.x, r.y, r.width, r.height].map(v => String(Math.round(v)))], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { this.conn = null; this.sid = ''; return false; }
     this.proc = p; let buf = '';
@@ -69,7 +70,21 @@ class Control {
     else return this.stop('Orden no válida');
     if (!line) return;
     this._alive();
-    if (this.proc && this.proc.stdin.writable) this.proc.stdin.write(line + '\n');
+    // la tecla Windows sola abre Inicio en la pantalla principal. Si el móvil ve otra, se pulsa el botón Inicio de esa
+    if (this.win) { this.win = false; if (line === `k ${WIN} 0`) return void this._start(); line = `k ${WIN} 1\n${line}`; }
+    else if (line === `k ${WIN} 1` && this.d.startAt) { const r = this.d.rect(); if (r && (r.x || r.y)) { this.win = true; return; } }
+    this._write(line);
+  }
+
+  _write(line) { if (this.proc && this.proc.stdin.writable) this.proc.stdin.write(line + '\n'); }
+
+  async _start() {
+    const p = this.proc, r = this.d.rect(); let at = null;
+    try { at = r && await this.d.startAt(r); } catch {}
+    if (!this.on || this.proc !== p) return;
+    if (!at) return this._write(`k ${WIN} 1\nk ${WIN} 0`);
+    const n = (v, a, s) => Math.max(0, Math.min(65535, Math.round((v - a) * 65535 / (s - 1)))), xy = `${n(at.x, r.x, r.width)} ${n(at.y, r.y, r.height)}`;
+    this._write(`d 0 ${xy}\nu 0 ${xy}`);
   }
 
   stop(why) {

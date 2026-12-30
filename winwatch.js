@@ -5,7 +5,7 @@ const readline = require('readline');
 const path = require('path');
 const EventEmitter = require('events');
 
-const MAX_FAILS = 3, QUICK_MS = 8000;
+const MAX_FAILS = 3, QUICK_MS = 8000, START_MS = 1500;
 
 class WinWatcher extends EventEmitter {
   constructor() { super(); this.modes = { list: false, fs: false, under: '' }; this.proc = null; this.want = false; this.fails = 0; this.startedAt = 0; this.timer = 0; this.failed = false; }
@@ -27,6 +27,7 @@ class WinWatcher extends EventEmitter {
       else if (msg.type === 'wins' && Array.isArray(msg.list)) this.emit('wins', msg.list);
       else if (msg.type === 'under') this.emit('under', msg.on === true);
       else if (msg.type === 'press') this.emit('press');
+      else if (msg.type === 'start') this.emit('start', Number.isInteger(msg.x) && Number.isInteger(msg.y) ? { x: msg.x, y: msg.y } : null);
       else if (msg.type === 'fs') this.emit('fs', { on: !!msg.on, x: Number(msg.x), y: Number(msg.y) });
     });
     proc.stderr.on('data', d => String(d).split(/\r?\n/).filter(Boolean).forEach(l => console.error('[ps-win]', l.trim())));
@@ -57,6 +58,16 @@ class WinWatcher extends EventEmitter {
   }
 
   send(line) { if (this.proc && this.proc.stdin.writable) this.proc.stdin.write(String(line).replace(/[\r\n]/g, ' ') + '\n'); }
+
+  /** Dónde está el botón Inicio en la barra de tareas de esa pantalla (píxeles), o null si no se sabe pronto. */
+  startButton(r) {
+    if (!this.proc || !this.proc.stdin.writable) return Promise.resolve(null);
+    return new Promise(res => {
+      const end = p => { clearTimeout(t); this.off('start', end); res(p && p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height ? p : null); };
+      const t = setTimeout(() => end(null), START_MS); this.on('start', end);
+      this.send('start ' + [r.x, r.y, r.width, r.height].map(Math.round).join(' '));
+    });
+  }
 
   stop() {
     this.want = false; clearTimeout(this.timer);

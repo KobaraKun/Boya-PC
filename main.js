@@ -1419,7 +1419,7 @@ app.whenReady().then(() => {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
     for (const r of docks.values()) if (r.win && !r.win.isDestroyed()) r.win.setIgnoreMouseEvents(r.wantIgnore !== false || ctlGuard, { forward: true });
   };
-  control = new Control({ idleMin: () => settings().ctlIdle, enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, toast: t => send('toast', { ...t, first: true }) });
+  control = new Control({ idleMin: () => settings().ctlIdle, enabled: () => settings().remoteControl === true, pid: process.pid, rect: () => (screenShare.state === 'ok' ? screenShare.monRect : null), active: () => { guard(); rebuildMenu(); pushShare(); }, paused: () => { guard(); pushShare(); }, startAt: r => (dockWatch ? dockWatch.startButton(r) : null), toast: t => send('toast', { ...t, first: true }) });
   link.ctlHandler = (msg, conn) => control.accept(msg, conn);
   ipcHandle('control-stop', () => { control.stop('Lo has cortado desde la isla'); return true; });
   screen.on('display-metrics-changed', (_e, _d, ch) => { if (ch.some(x => x !== 'workArea')) control.stop('Ha cambiado la pantalla'); });
