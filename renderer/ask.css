@@ -8,3 +8,8 @@ button:hover { background: #d5d5df; }
 button:disabled { color: #8a8a96; cursor: default; background: #ebebf0; }
 button.p { background: #5b3fd6; color: #fff; }
 button:focus-visible { outline: 2px solid #1b1b22; outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wr { background: #fff0d9; color: #5a4218; border-radius: 8px; padding: 9px 12px; margin: 2px 0 9px; }
+ol { padding-left: 20px; margin-bottom: 8px; }
+li { font-size: 13.5px; line-height: 1.42; color: #4c4c58; margin-bottom: 6px; }
+li b { color: #1b1b22; font-weight: 600; }

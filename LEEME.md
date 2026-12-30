@@ -6,6 +6,14 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.46.0 — el móvil como segunda pantalla
+- **Ampliar**: el móvil puede ser otro monitor del PC. Arrastras una ventana hacia ese lado y se queda en el móvil; al salir, vuelve. Se abre desde Boya Móvil 1.27 → *Ver el PC* → *Ampliar*, y se acepta en el PC cada vez.
+- Windows solo acepta un monitor nuevo si se lo da un controlador, así que hay que instalar uno, una sola vez: *Ajustes → Pantalla y control → Segunda pantalla*. Es [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) 26.12.2 (licencia MIT, firmado por SignPath Foundation), que no es de Boya. Se descarga de su página oficial y solo se instala si su huella y su firma son las esperadas. Windows pide permiso de administrador para instalarlo y para quitarlo, no para usarlo.
+- Solo está encendido mientras lo usas. Si Boya se cierra, se apaga solo.
+- **Antes de actualizar la gráfica (AMD, NVIDIA o Intel), quítalo** desde el mismo sitio y vuelve a ponerlo después: si no, la pantalla puede quedarse en negro. Ahí mismo hay una guía para arreglarlo, y también está en el móvil. Al instalarlo, si no confirmas que ves la pantalla en 40 segundos, se quita solo.
+- Si vas a desinstalar Boya, quita antes la segunda pantalla: el controlador no se va con ella.
+- El controlador deja que cualquier programa del PC cambie los ajustes de ese monitor (no da acceso a tus archivos).
+
 ## 0.45.3 — el reproductor sale con su nombre
 - Debajo del artista pone «Spotify» en vez de «SpotifyAB», y lo mismo con Edge, Firefox o el reproductor de Windows («Media Player»).
 

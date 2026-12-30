@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { FileOffers } = require('./files');
 const { FileIn } = require('./filesin');
 const { ScreenShare } = require('./screenshare');
+const { SecondScreen } = require('./pant');
 const { PhoneView } = require('./phoneview');
 const { Control } = require('./control');
 const { Asker } = require('./ask');
@@ -31,7 +32,7 @@ const bridge = new MediaBridge();
 const ntfy = new NtfyClient();
 let lastBridge = { state: 'starting', fails: 0, detail: '' };
 let rebuildMenu = () => {};
-let pcLocked = false, screenSharing = false, stopScreenShare = () => {}, phoneView = null, control = null;
+let pcLocked = false, screenSharing = false, stopScreenShare = () => {}, phoneView = null, control = null, pant = null;
 // Mientras el móvil controla el PC, los clics atraviesan las ventanas de Boya (salvo que uses tú el ratón): así no puede tocar sus ajustes
 let ctlGuard = false, wantIgnore = true;
 const INDEX_URL = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
@@ -404,6 +405,7 @@ function settings() {
     remotePower: c.remotePower !== false,
     screenShare: c.screenShare !== false,
     screenGpu: c.screenGpu !== false,
+    extScreen: c.extScreen !== false,   // el móvil como segunda pantalla (además hay que instalar el monitor virtual)
     phoneView: c.phoneView !== false,
     remoteControl: c.remoteControl === true,   // controlar el PC desde el móvil: apagado de serie
     ctlIdle: CTL_IDLE.includes(c.ctlIdle) ? c.ctlIdle : 5,   // minutos sin usarlo; no hay «nunca», y solo se cambia aquí
@@ -506,6 +508,7 @@ function cleanPatch(p) {
   if (typeof p.remotePower === 'boolean') o.remotePower = p.remotePower;
   if (typeof p.screenShare === 'boolean') o.screenShare = p.screenShare;
   if (typeof p.screenGpu === 'boolean') o.screenGpu = p.screenGpu;
+  if (typeof p.extScreen === 'boolean') o.extScreen = p.extScreen;
   if (typeof p.phoneView === 'boolean') o.phoneView = p.phoneView;
   if (typeof p.remoteControl === 'boolean') o.remoteControl = p.remoteControl;
   if (CTL_IDLE.includes(p.ctlIdle)) o.ctlIdle = p.ctlIdle;
@@ -578,6 +581,7 @@ function applySettings(raw) {
   if (patch.remoteControl === false && control) control.stop('Lo has desactivado en Ajustes');
   if (phoneView && Object.keys(patch).some(k => k.startsWith('pv'))) phoneView.config();
   if (patch.phoneView === false && phoneView) phoneView.stop('Has desactivado ver la pantalla del móvil');
+  if (patch.extScreen === false) stopScreenShare('Has apagado la segunda pantalla', true);
   if (patch.screenShare === false) stopScreenShare('Has desactivado ver la pantalla del PC');
   if (patch.keys) {
     const bad = registerShortcuts();
@@ -1293,7 +1297,8 @@ function registerIpcExtras() {
   ipcOn('bridge-restart', () => bridge.restart());
   ipcHandle('bridge-diag', () => {
     const mm = lastMedia && lastMedia.has ? `\nÚltima música leída: app=${lastMedia.app} · estado=${lastMedia.status} · posición=${lastMedia.pos} s · duración=${lastMedia.dur} s` : '\nÚltima música leída: nada';
-    return bridge.diagnostics() + mm + `\nBoya ${app.getVersion()} · Electron ${process.versions.electron} · Windows ${os.release()}`;
+    const ps = pant ? `\nSegunda pantalla: ${pant.installed ? 'instalada' : 'no'}${pant.on ? ' · encendida' : ''}${pant.err ? ' · ' + pant.err : ''}` : '';
+    return bridge.diagnostics() + mm + ps + `\nBoya ${app.getVersion()} · Electron ${process.versions.electron} · Windows ${os.release()}`;
   });
 }
 
@@ -1407,8 +1412,39 @@ app.whenReady().then(() => {
   ipcHandle('control-stop', () => { control.stop('Lo has cortado desde la isla'); return true; });
   screen.on('display-metrics-changed', (_e, _d, ch) => { if (ch.some(x => x !== 'workArea')) control.stop('Ha cambiado la pantalla'); });
   for (const ev of ['display-added', 'display-removed']) screen.on(ev, () => control.stop('Ha cambiado la pantalla'));
+  // Segunda pantalla: el móvil como otro monitor. Solo se enciende mientras se usa.
+  const asker = new Asker({ ipcMain, BrowserWindow, screen });
+  pant = new SecondScreen({ enabled: () => settings().extScreen !== false && settings().screenShare !== false, changed: () => send('pant', pant.state()) });
+  const strayScreen = () => { try { if (readCfg().pantOurs === true && screen.getAllDisplays().some(d => /\bMTT\b/.test(d.label || ''))) pant.stray(); } catch {} };
+  pant.refresh().then(strayScreen, () => {});
+  screen.on('display-added', () => setTimeout(strayScreen, 3000));
+  const pantGuide = () => asker.ask('', null, 'guide').then(() => true);
+  ipcHandle('pant-get', async () => { await pant.refresh(); return pant.state(); });
+  ipcHandle('pant-guide', pantGuide);
+  ipcHandle('pant-install', async () => {
+    if (screenShare.state === 'asking' || pant.busy) return pant.state();
+    let a; while ((a = await asker.ask('', null, 'install')) === 'guide') await pantGuide();
+    if (a !== 'yes') return pant.state();
+    const had = await pant.refresh();
+    if (await pant.install() && !had) writeCfg({ ...readCfg(), pantOurs: true });
+    return pant.state();
+  });
+  ipcHandle('pant-remove', async () => {
+    stopScreenShare('Se está quitando la segunda pantalla', true);
+    if (await pant.remove()) { const c = readCfg(); delete c.pantOurs; writeCfg(c); }
+    return pant.state();
+  });
+  /** Espera a que Boya también vea el monitor nuevo donde ha dicho Windows, y devuelve su identificador. */
+  const settle = async r => {
+    for (let i = 0; i < 30; i++) {
+      const d = screen.getAllDisplays().find(x => { const p = process.platform === 'win32' ? screen.dipToScreenRect(null, x.bounds) : x.bounds; return Math.abs(p.x - r.x) <= 2 && Math.abs(p.y - r.y) <= 2 && Math.abs(p.width - r.width) <= 2 && Math.abs(p.height - r.height) <= 2; });
+      await new Promise(f => setTimeout(f, d ? 300 : 100));
+      if (d) return String(d.id);
+    }
+    return '';
+  };
   const screenShare = new ScreenShare({
-    control, asker: new Asker({ ipcMain, BrowserWindow, screen }),
+    control, asker, pant, settle,
     ipcMain, BrowserWindow, session, screen, desktopCapturer, dialog,
     enabled: () => settings().screenShare !== false, locked: () => { try { return pcLocked && powerMonitor.getSystemIdleState(60) === 'locked'; } catch { return pcLocked; } },
     fast: new FastCap(), nvidiaFirst: () => settings().screenGpu !== false,
@@ -1421,7 +1457,7 @@ app.whenReady().then(() => {
       pushShare();
     }
   });
-  stopScreenShare = why => screenShare.stop(why);
+  stopScreenShare = (why, onlyExt) => { if (!onlyExt || screenShare.ext) screenShare.stop(why); };
   // Al bloquear o suspender el PC se corta todo: ni control ni imagen. Al volver hay que pedirlo y aceptarlo otra vez.
   if (powerMonitor) {
     for (const ev of ['lock-screen', 'suspend', 'user-did-resign-active']) powerMonitor.on(ev, () => { if (ev === 'lock-screen') pcLocked = true; control.stop(null); if (phoneView) phoneView.uncontrol('El PC se ha bloqueado'); screenShare.stop('El PC se ha bloqueado'); });
@@ -1835,5 +1871,5 @@ app.whenReady().then(() => {
   tray.setContextMenu(buildMenu());
 });
 
-app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} try { stopScreenShare(null); } catch {} try { if (phoneView) phoneView.stop(null); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
+app.on('will-quit', () => { try { if (dockWatch) dockWatch.stop(); } catch {} try { if (hw) hw.stop(); } catch {} try { if (dlWatch) dlWatch.close(); } catch {} try { stopScreenShare(null); } catch {} try { if (pant) pant.quit(); } catch {} try { if (phoneView) phoneView.stop(null); } catch {} globalShortcut.unregisterAll(); clearInterval(sysTimer); bridge.stop(); ntfy.stop(); });
 app.on('window-all-closed', () => app.quit());

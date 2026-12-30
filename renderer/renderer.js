@@ -936,6 +936,7 @@
   $('#pbCopy').addEventListener('click', async () => { if (await api.sharedCopy()) pbSay('Copiado.'); });
   $('#pbOpen').addEventListener('click', () => { api.sharedOpen(); });
   $('#pbNtfy').addEventListener('click', () => { S.showNtfy = !S.showNtfy; paintBoya(S.link); });
+  if (api.onPant) { api.onPant(p => { S.pant = p; if (ST && island.dataset.panel === 'settings') renderSettings(); }); api.pantGet().then(p => { S.pant = p; }).catch(() => {}); }
   api.onLinkStatus(L => { paintLink(L); if (ST && island.dataset.panel === 'settings') renderSettings(); });
   api.linkGet().then(paintLink).catch(() => {});
   $('#pLBtn').addEventListener('click', () => { S.focusLink = true; setPanel('settings'); });
@@ -1457,6 +1458,18 @@
       setList.append(row('Cortar si no se usa', seg([['2 min', 2], ['5 min', 5], ['10 min', 10], ['15 min', 15]], ST.ctlIdle || 5, v => save({ ctlIdle: v }))));
       setList.append(row('Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene', sw(ST.screenGpu !== false, v => save({ screenGpu: v }))));
       setList.append(el('div', 'set-note', 'Siempre activo, no se puede quitar: permiso en cada sesión, Ctrl + Alt + F12 para cortar y corte al bloquear el PC. Estos ajustes solo se cambian aquí, no desde el móvil.'));
+      const P = S.pant || {};
+      if (P.can) {
+        sub('Segunda pantalla');
+        const wait = P.busy === 'poner' ? 'Instalando…' : P.busy === 'quitar' ? 'Quitando…' : '';
+        const btn = (t, f) => { const b = pill(wait || t, f); b.disabled = !!wait; return b; };
+        if (P.installed && !P.busy) {
+          setList.append(row('Usar el móvil como otra pantalla', sw(ST.extScreen !== false, v => save({ extScreen: v }))));
+          setList.append(row('Si vas a actualizar la gráfica, quítala antes', btn('Quitar', () => api.pantRemove())));
+        } else setList.append(row('Usar el móvil como otra pantalla', btn('Instalar', () => api.pantInstall())), el('div', 'set-note', 'Hay que instalar un monitor virtual, una sola vez. Se enciende al usarlo y se apaga al salir.'));
+        setList.append(row('Si la pantalla se queda en negro', pill('Ver guía', () => api.pantGuide())));
+        if (P.msg) setList.append(el('div', 'set-note', P.msg));
+      }
       sub('Ventana del móvil');
       setList.append(row('Dejar que el móvil enseñe su pantalla en este PC', sw(ST.phoneView !== false, v => save({ phoneView: v }))));
       setList.append(row('Tamaño al abrir', seg([['Pequeña', 'small'], ['Mediana', 'medium'], ['Grande', 'large'], ['La última', 'last']], ST.pvSize || 'last', v => save({ pvSize: v }))));

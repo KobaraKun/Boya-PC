@@ -40,7 +40,7 @@ class ScreenShare {
     this.d = d; this.ring = new FrameRing(); this.sid = ''; this.state = 'idle'; this.win = null; this.cfg = null; this.err = '';
     this.lastPull = 0; this.timer = null; this.askAbort = null; this.startTimer = null; this.gen = 0;
     this.out = null; this.pingTimer = null; this.lastSend = 0; this.skip = false; this.phone = null;
-    this.ctl = this.ctlAsk = false; this.monRect = null;
+    this.ctl = this.ctlAsk = false; this.monRect = null; this.ext = false;
     this.fast = d.fast || null; this.enc = ''; this.slowWhy = '';
     this.sent = []; this.hw = ''; this.since = 0; this.peer = ''; this.monName = '';
     const own = e => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
@@ -95,7 +95,7 @@ class ScreenShare {
 
   async handle(msg, peer) {
     const t = msg.type;
-    if (t === 'scr-info') return { screens: (await this.screens()).map(s => [s.i, s.n, s.w, s.h]), on: this.d.enabled(), ctl: !!(this.d.control && this.d.control.d.enabled() && this.d.control.available()), busy: this.state === 'ok' || this.state === 'starting' || this.state === 'asking' };
+    if (t === 'scr-info') return { screens: (await this.screens()).map(s => [s.i, s.n, s.w, s.h]), on: this.d.enabled(), ctl: !!(this.d.control && this.d.control.d.enabled() && this.d.control.available()), busy: this.state === 'ok' || this.state === 'starting' || this.state === 'asking', ...(this.d.pant ? { ext: this.d.pant.avail() } : {}) };
     if (typeof msg.sid !== 'string' || !SID_RE.test(msg.sid)) return null;
     if (t === 'scr-start') return this._start(msg, peer);
     if (msg.sid !== this.sid) return { state: 'end' };
@@ -125,31 +125,44 @@ class ScreenShare {
     if (msg.sid === this.sid) return { state: this.state === 'deny' ? 'deny' : 'end', err: this.err };
     this.stop(null);
     if (this.d.locked && this.d.locked()) return { state: 'err', err: 'El PC está bloqueado. Desbloquéalo y vuelve a intentarlo.' };
-    const screens = await this.screens(), mon = screens.find(s => s.i === msg.mon) || screens[0];
+    // «Ampliar»: el monitor virtual aún no existe; se enciende cuando lo aceptas
+    const ext = msg.ext && typeof msg.ext === 'object' ? { ratio: Number(msg.ext.ratio), size: String(msg.ext.size || ''), left: msg.ext.left === true } : null;
+    if (ext) { const a = this.d.pant ? this.d.pant.avail() : 'none'; if (a !== 'ok') return { state: 'err', err: a === 'off' ? 'La segunda pantalla está apagada en el PC (Boya → Ajustes → Pantalla y control).' : 'Falta instalar la segunda pantalla en el PC (Boya → Ajustes → Pantalla y control).' }; }
+    const screens = await this.screens(), mon = ext ? { i: -1, id: '', rot: 0, rect: null, n: 'Segunda pantalla', w: 1950, h: 900 } : screens.find(s => s.i === msg.mon) || screens[0];
     if (!mon) return { state: 'err', err: 'screens' };
     const base = PROFILES[msg.q] || PROFILES.mid;
     // FPS a medida (5–120). Con más FPS hace falta más caudal: el máximo sube de forma suave sobre 30 FPS.
     const fps = Number.isInteger(msg.fps) ? Math.min(MAX_FPS, Math.max(MIN_FPS, msg.fps)) : base.fps;
     const p = { w: base.w, fps, bitrate: Math.round(base.bitrate * Math.max(1, Math.pow(fps / 30, 0.7))) };
-    const w = Math.max(2, Math.min(p.w, mon.w) & ~1), h = Math.max(2, Math.round(w * mon.h / mon.w) & ~1);
+    const size = m => { const w = Math.max(2, Math.min(ext && msg.q === 'high' ? 2400 : p.w, m.w) & ~1); return [w, Math.max(2, Math.round(w * m.h / m.w) & ~1)]; };   // en la segunda pantalla, Alta no encoge: la letra sale nítida
     this.sid = msg.sid; this.state = 'asking'; this.err = ''; this.cfg = null; this.ring = new FrameRing(Math.max(90, fps * 3), 8 * 1024 * 1024, Math.max(45, fps));
-    this.rate = p.bitrate; this.phone = null; this.ctl = false; this.monRect = mon.rect;
-    const wantCtl = msg.ctl === true && !!this.d.control && this.d.control.d.enabled() && this.d.control.available() && !!mon.rect;
+    this.rate = p.bitrate; this.phone = null; this.ctl = false; this.monRect = mon.rect; this.ext = !!ext;
+    if (ext) this.d.pant.prepare();   // mientras contestas se va preparando
+    const wantCtl = msg.ctl === true && !!this.d.control && this.d.control.d.enabled() && this.d.control.available() && (!!ext || !!mon.rect);
     this.fps = fps; this.peer = String(peer || '').slice(0, 40); this.monName = mon.n;
     const gen = ++this.gen, ab = new AbortController(); this.askAbort = ab;
-    this.d.toast({ title: 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
+    this.d.toast({ title: ext ? 'Piden usar una segunda pantalla' : 'Piden ver tu pantalla', text: `${peer || 'El móvil'} · responde en la ventana de Boya`, icon: '🖥', ms: 6000 });
     const timer = setTimeout(() => ab.abort(), ASK_MS);
-    (wantCtl ? this.d.asker.ask(peer, ab.signal).then(a => (a === 'no' ? false : a)) : this.d.dialog.showMessageBox({
+    (wantCtl || ext ? this.d.asker.ask(peer, ab.signal, ext ? (wantCtl ? 'ext' : 'extview') : 'control').then(a => (a === 'no' ? false : a)) : this.d.dialog.showMessageBox({
       type: 'question', title: 'Boya', buttons: ['Permitir', 'Rechazar'], defaultId: 1, cancelId: 1, noLink: true, signal: ab.signal,
       message: `«${peer || 'El móvil'}» quiere ver la pantalla de este PC`,
       detail: 'Verá todo lo que haya en esa pantalla, incluidos mensajes y contraseñas. Puedes parar cuando quieras desde el icono de Boya.'
-    }).then(r => r.response === 0, () => false)).then(ok => {
+    }).then(r => r.response === 0, () => false)).then(async ok => {
       clearTimeout(timer);
       if (gen !== this.gen || this.state !== 'asking') return;
-      if (!ok) { this.state = 'deny'; this.err = 'deny'; return; }
-      this.ctlAsk = ok === 'control';   // aquí ya se sabe que la respuesta es de esta sesión
+      if (!ok) { this.state = 'deny'; this.err = 'deny'; if (ext) this._extOff(); return; }
+      this.ctlAsk = ok === 'control' && wantCtl;   // aquí ya se sabe que la respuesta es de esta sesión
       this.enc = ''; this.slowWhy = ''; this.state = 'starting';
       this.timer = setInterval(() => { if (this.state === 'ok' && Date.now() - this.lastPull > IDLE_MS) this.stop('El móvil dejó de responder'); }, 2000);
+      if (ext) {
+        const r = await this.d.pant.turnOn({ ratio: ext.ratio, size: ext.size, fps, left: ext.left });
+        if (gen !== this.gen) return;   // cortado mientras se encendía: stop() ya la ha mandado apagar
+        if (r.err) { console.error('[segunda pantalla]', r.err); return this._fail('No se pudo encender la segunda pantalla'); }
+        mon.rect = { x: r.x, y: r.y, width: r.width, height: r.height }; mon.w = r.width; mon.h = r.height;
+        const id = this.d.settle ? await this.d.settle(mon.rect) : ''; if (gen !== this.gen) return;
+        mon.id = id; this.monRect = mon.rect;
+      }
+      const [w, h] = size(mon);
       if (this.fast && mon.rect && !mon.rot && this.fast.available()) this._launchFast(mon, w, h, p);
       else { this.slowWhy = !this.fast ? '' : mon.rot ? 'pantalla girada' : 'falta boya-captura.exe'; this._launch(mon, w, h, p); }
     });
@@ -181,7 +194,7 @@ class ScreenShare {
     const gen = this.gen;
     try {
       const srcs = await this.d.desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-      const src = srcs.find(s => s.display_id === mon.id) || srcs[mon.i] || srcs[0];
+      const src = srcs.find(s => s.display_id === mon.id) || (this.ext ? null : srcs[mon.i] || srcs[0]);   // con la segunda pantalla nunca se enseña otra en su lugar
       if (gen !== this.gen) return;
       if (!src) return this._fail('No se pudo capturar la pantalla');
       const ses = this.d.session.fromPartition('boya-capture');
@@ -201,6 +214,8 @@ class ScreenShare {
     } catch (e) { if (gen === this.gen) this._fail('No se pudo iniciar la captura'); }
   }
 
+  _extOff() { if (this.ext) { this.ext = false; this.d.pant.off(); } }
+
   _key() { if (this.win && !this.win.isDestroyed()) this.win.webContents.send('cap-key'); }
 
   _fail(msg) { if (this.state === 'idle') return; const was = this.state, sid = this.sid; this.stop(null); this.state = 'err'; this.err = msg; this.sid = sid; if (was === 'ok' || was === 'starting') this.d.toast({ title: 'Pantalla compartida: error', text: msg, icon: '⚠', ms: 6000 }); }
@@ -212,6 +227,7 @@ class ScreenShare {
     if (this.askAbort) { try { this.askAbort.abort(); } catch {} this.askAbort = null; }
     this.ctl = this.ctlAsk = false; if (this.d.control) this.d.control.stop(null);
     if (this.fast) this.fast.stop();
+    this._extOff();
     const o = this.out; this.out = null; clearInterval(this.pingTimer); if (o) { o.send(4, 0, 0, null); o.close(); }
     const w = this.win; this.win = null;
     if (w && !w.isDestroyed()) { try { w.webContents.send('cap-stop'); } catch {} setTimeout(() => { try { if (!w.isDestroyed()) w.destroy(); } catch {} }, 400); }
@@ -223,7 +239,7 @@ class ScreenShare {
   stats() {
     if (this.state !== 'ok') return null;
     const now = Date.now(), span = Math.max(1000, Math.min(3000, now - this.since)), r = this.sent.filter(x => now - x[0] <= span);
-    return { peer: this.peer, mon: this.monName, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy, times: this.enc && this.fast ? this.fast.times : null, ph: this.phone && now - this.phone.t < 7000 ? { fps: this.phone.fps, lat: this.phone.lat, drop: this.phone.drop } : null,
+    return { peer: this.peer, mon: this.monName, ext: this.ext, since: this.since, w: this.cfg.w, h: this.cfg.h, want: this.fps, hw: this.hw, enc: this.enc, slow: this.slowWhy, times: this.enc && this.fast ? this.fast.times : null, ph: this.phone && now - this.phone.t < 7000 ? { fps: this.phone.fps, lat: this.phone.lat, drop: this.phone.drop } : null,
       fps: Math.round(r.length * 1000 / span), mbps: Math.round(r.reduce((a, x) => a + x[1], 0) * 8 / span / 100) / 10 };
   }
 

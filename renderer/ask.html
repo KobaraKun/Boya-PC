@@ -3,7 +3,25 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
 <title>Boya</title><link rel="stylesheet" href="ask.css"></head>
 <body><h1 id="t"></h1>
+<section data-k="control">
 <p>Podrá mover el ratón y escribir como si estuviera delante: abrir archivos, enviar correos o borrar cosas. Si usas tú el ratón, mandas tú. Para cortarlo al momento: <b>Ctrl + Alt + F12</b>.</p>
-<p>Si no lo has pedido tú ahora mismo, pulsa Rechazar.</p>
-<div><button id="c" disabled>Ver y controlar (3)</button><button id="v">Solo ver</button><button id="n" class="p" autofocus>Rechazar</button></div>
+<p>Si no lo has pedido tú ahora mismo, pulsa Rechazar.</p></section>
+<section data-k="ext" hidden>
+<p>Verá solo la pantalla nueva, no la de este PC. Si aceptas el control podrá mover el ratón y escribir como si estuviera delante. Para cortarlo al momento: <b>Ctrl + Alt + F12</b>.</p>
+<p>Si no lo has pedido tú ahora mismo, pulsa Rechazar.</p></section>
+<section data-k="extview" hidden>
+<p>Verá solo la pantalla nueva y lo que lleves a ella, no la de este PC. No podrá usar el ratón ni el teclado.</p>
+<p>Si no lo has pedido tú ahora mismo, pulsa Rechazar.</p></section>
+<section data-k="install" hidden>
+<p>Se descarga e instala <b>Virtual Display Driver</b>, un controlador gratuito que no es de Boya. Windows te pedirá permiso de administrador; si pregunta por el software de SignPath Foundation, pulsa Instalar.</p>
+<p class="wr"><b>Antes de actualizar la gráfica, quítalo.</b> Si no, la pantalla puede quedarse en negro y habría que quitarlo desde el modo seguro.</p>
+<p>Guarda lo que tengas abierto: la pantalla puede parpadear. Al acabar te pregunta si la ves bien; si no contestas, se quita sola.</p></section>
+<section data-k="guide" hidden>
+<ol><li>Si lo acabas de instalar, espera 40 segundos: se quita solo.</li>
+<li>Pulsa <b>Windows + P</b>, luego la flecha hacia abajo y <b>Intro</b>. Repítelo hasta que vuelva la imagen.</li>
+<li>Si no vuelve, apaga el PC manteniendo el botón 10 segundos y enciéndelo.</li>
+<li>Si sigue en negro, entra en modo seguro: apágalo así tres veces mientras arranca. En la pantalla azul, <b>Solucionar problemas → Opciones avanzadas → Configuración de inicio → Reiniciar</b> y pulsa <b>4</b>. Puede pedirte la clave de BitLocker, que está en tu cuenta de Microsoft.</li>
+<li>En el <b>Administrador de dispositivos → Adaptadores de pantalla</b>, clic derecho en <b>Virtual Display Driver → Desinstalar</b>, y reinicia.</li></ol>
+<p>Esta guía también está en el móvil: Boya Móvil → Ver el PC → Ampliar.</p></section>
+<div><button id="g" hidden>Ver la guía</button><button id="c" disabled>Ver y controlar (3)</button><button id="v">Solo ver</button><button id="n" class="p" autofocus>Rechazar</button></div>
 <script src="ask.js"></script></body></html>
