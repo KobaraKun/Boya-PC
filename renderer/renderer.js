@@ -8,7 +8,7 @@
     vol: 0.5, mute: false, audioSeen: false, dragging: false, hover: false,
     leaveTimer: 0, volTimer: 0, lastCompactText: '', holdUntil: 0,
     devs: [], curDev: '', bright: 50, brightOk: false, brightSeen: false, bHold: 0, overlayKind: 'vol', noOverlayUntil: 0, toasts: [], toastBusy: false, cfg: { toastSong: true, toastMs: 3500 }, toastTimer: 0,
-    curToast: null, accentMode: 'auto', apps: [], appHold: {}, fav: [], typing: false, results: [], sel: 0, seenFirstTrack: false
+    seenAt: Date.now(), curToast: null, accentMode: 'auto', apps: [], appHold: {}, fav: [], typing: false, results: [], sel: 0, seenFirstTrack: false
   };
 
   /* ---------- utilidades ---------- */
@@ -212,6 +212,7 @@
 
   /* ---------- modos ---------- */
   function setMode(m) {
+    if (m === 'expanded' || island.dataset.mode === 'expanded') S.seenAt = Date.now();   // con la isla abierta, los avisos se dan por vistos
     island.dataset.mode = m; syncHooks();
     if (m === 'compact') { if (S.hover && S.under) S.peek = true; paintTuck(); } else clearTimeout(S.restTimer);
   }
@@ -238,6 +239,22 @@
   }
   // Un clic o un arrastre ahí es para la ventana de debajo: no se abre hasta apartar el ratón y volver.
   if (api.onUnderPress) api.onUnderPress(() => { if (tucked()) { S.pressed = true; clearTimeout(S.restTimer); } });
+  // Lo que cuenta la pastillita además de la raya: música, batería baja (portátil y móvil) y cuántos avisos del móvil no has visto.
+  const LOW_BAT = 20, MAX_RECENT = 8;   // 8: los avisos recientes que guarda main.js
+  function paintPill() {
+    const on = playing(), d = duration(), L = S.link || {}, ph = L.phone || {};
+    $('#tkEq').hidden = !on;
+    $('#tkFill').style.width = on && d > 0 ? Math.max(4, Math.min(100, position() / d * 100)).toFixed(1) + '%' : '100%';
+    const low = (id, pct, tall) => {
+      const e = $(id), show = pct !== null && pct >= 0 && pct < LOW_BAT; e.hidden = !show; if (!show) return;
+      e.lastElementChild.textContent = pct; e.querySelector('i').style[tall ? 'height' : 'width'] = Math.max(12, pct) + '%';
+    };
+    low('#tkBat', S.bat && !S.bat.charging ? Math.round(S.bat.level * 100) : null, false);
+    low('#tkPh', L.paired && ph.online && !ph.chg && Number.isFinite(ph.bat) ? ph.bat : null, true);
+    const n = L.paired ? (L.recent || []).filter(r => r.t > S.seenAt && !r.replied).length : 0;
+    $('#tkN').hidden = !n; $('#tkN').textContent = n >= MAX_RECENT ? MAX_RECENT + '+' : String(n);
+    island.style.setProperty('--tuck-w', Math.max(96, $('#tkIn').offsetWidth + 28) + 'px');
+  }
   if (api.onUnder) api.onUnder(on => { S.under = !!on; if (!on) S.peek = false; clearTimeout(S.tuckTimer); if (on) paintTuck(); else S.tuckTimer = setTimeout(paintTuck, 300); });
   function setPanel(p, dir) {
     const prev = island.dataset.panel;
@@ -298,6 +315,7 @@
     if (island.dataset.mode === 'toast') {
       const t = S.curToast;
       if (t && t.action) api.openAction({ action: t.action, url: t.url });
+      S.seenAt = Date.now();
       dismissToast(); return;
     }
     if (island.dataset.mode !== 'expanded' && !e.target.closest('.full')) expand();
@@ -1391,7 +1409,7 @@
     setList.append(row('Esconder con apps a pantalla completa', sw(ST.hideFullscreen !== false, v => save({ hideFullscreen: v }))));
     setList.append(el('div', 'set-note', 'Con un juego, un vídeo o F11 a pantalla completa, la isla y el dock de esa pantalla se esconden y vuelven solos al salir.'));
     setList.append(row('Encogerse con una ventana debajo', sw(ST.tuck !== false, v => save({ tuck: v }))));
-    setList.append(el('div', 'set-note', 'La isla se queda en una pastillita que el ratón atraviesa, para poder agarrar la ventana. Deja el ratón quieto encima y vuelve a salir.'));
+    setList.append(el('div', 'set-note', 'La isla se queda en una pastillita que el ratón atraviesa, para poder agarrar la ventana. Deja el ratón quieto encima y vuelve a salir. En ella se ven la canción, la batería si queda menos del 20 % y cuántos avisos del móvil no has visto.'));
 
     group('Apps (volumen por aplicación)');
     setList.append(row('Mostrar solo las que suenan', sw(ST.appsOnlyActive === true, v => save({ appsOnlyActive: v }))));
@@ -1833,6 +1851,8 @@
       if (cb.textContent !== t) cb.textContent = t;
       cb.classList.toggle('low', pct <= 20);
     }
+
+    try { paintPill(); } catch (e) { console.error('pastillita:', e.message); }
 
     // letra
     const idx = lyricLines();

@@ -6,7 +6,11 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
-## 0.47.1 — Inicio se abre en el móvil
+## 0.48.0 — la pastillita cuenta más cosas
+- Con la isla encogida, la pastillita enseña lo que pasa en ese momento. Si no pasa nada, se queda con la raya, como antes:
+  - **Música**: se mueven unas barritas y la raya se va llenando con la canción.
+  - **Batería**: solo si al portátil o al móvil le queda menos del 20 % y no está cargando. La del móvil tiene forma de móvil.
+  - **Avisos del móvil sin ver**: solo el número, nunca de quién son ni qué dicen. Se quita al abrir la isla o al pulsar el aviso.
 - Con el móvil como segunda pantalla, el botón **Inicio** abre el menú en la pantalla del móvil y no en la del portátil.
 - Con la isla encogida, si alguien está viendo tu pantalla sale **un punto rojo que late** junto a la raya. Antes la raya se ponía roja, y con un color rojo elegido no se distinguía.
 
