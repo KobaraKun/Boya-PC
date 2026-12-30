@@ -8,11 +8,12 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 
 ## 0.47.1 — Inicio se abre en el móvil
 - Con el móvil como segunda pantalla, el botón **Inicio** abre el menú en la pantalla del móvil y no en la del portátil.
+- Con la isla encogida, si alguien está viendo tu pantalla sale **un punto rojo que late** junto a la raya. Antes la raya se ponía roja, y con un color rojo elegido no se distinguía.
 
 ## 0.47.0 — la isla se aparta
 - Cuando hay una ventana debajo, la isla cerrada se encoge a una **pastillita con una raya** que el ratón atraviesa: puedes hacer clic en las pestañas o agarrar la ventana por ahí y moverla.
 - **Deja el ratón quieto encima** un momento y la isla vuelve a salir; al apartarlo, se encoge otra vez. Si haces clic o arrastras algo ahí, no se abre.
-- Los avisos y el volumen siguen saliendo como siempre. Si alguien está viendo tu pantalla, la raya es roja.
+- Los avisos y el volumen siguen saliendo como siempre. Si alguien está viendo tu pantalla, también se nota.
 - Se quita en *Ajustes → Comportamiento → Encogerse con una ventana debajo*, también desde el móvil.
 - Para esto se mira solo dónde están las ventanas y si se pulsa el ratón en ese sitio; ni teclas ni contenido.
 
