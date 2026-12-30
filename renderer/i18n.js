@@ -68,6 +68,7 @@
     'Dejar que el móvil vea la pantalla del PC (pide permiso cada vez)': 'Let the phone view the PC screen (asks every time)',
     'Compartir pantalla: codificar con la gráfica NVIDIA si el PC la tiene': 'Screen sharing: encode with the NVIDIA GPU if the PC has one',
     'Temperatura': 'Temperature',
+    'Encogerse con una ventana debajo': 'Shrink when a window is underneath', 'La isla se queda en una pastillita que el ratón atraviesa, para poder agarrar la ventana. Deja el ratón quieto encima y vuelve a salir.': 'The island becomes a tiny pill the mouse goes through, so you can grab the window. Rest the mouse on it and it comes back.',
     'Segunda pantalla': 'Second screen', 'Usar el móvil como otra pantalla': 'Use the phone as another screen',
     'Hay que instalar un monitor virtual, una sola vez. Se enciende al usarlo y se apaga al salir.': 'A virtual monitor has to be installed, just once. It turns on when you use it and off when you leave.', 'Si vas a actualizar la gráfica, quítala antes': 'Remove it before updating your graphics driver',
     'Si la pantalla se queda en negro': 'If the screen stays black', 'Ver guía': 'View guide', 'Instalar': 'Install', 'Instalando…': 'Installing…', 'Quitando…': 'Removing…',

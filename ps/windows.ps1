@@ -27,6 +27,9 @@ public static class BoyaWin {
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, WinEnumProc cb, IntPtr lp);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int idx);
@@ -50,6 +53,7 @@ public static class BoyaWin {
   [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int size);
+  [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetWindowRect(IntPtr h, int attr, out RECT r, int size);
 
   static Dictionary<uint, string> pathCache = new Dictionary<uint, string>();
   static Dictionary<string, string> nameCache = new Dictionary<string, string>();
@@ -184,6 +188,43 @@ public static class BoyaWin {
     return "";
   }
 
+  // ¿Hay alguna ventana de programa en esa zona de la pantalla (donde está la isla)? Solo se mira su sitio, no su contenido.
+  public static bool Under(uint selfPid, int x, int y, int w, int h0) {
+    bool hit = false;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      try {
+        if (!IsWindowVisible(h) || IsIconic(h)) return true;
+        int ex = GetWindowLong(h, -20);
+        if ((ex & 0x20) != 0) return true;                              // capas que dejan pasar el ratón (contadores de FPS…)
+        if ((ex & 0x80) != 0 && (ex & 0x40000) == 0) return true;       // ventanas de herramientas
+        int cloaked = 0;
+        DwmGetWindowAttribute(h, 14, out cloaked, 4);
+        if (cloaked != 0) return true;
+        uint pid; GetWindowThreadProcessId(h, out pid);
+        if (pid == selfPid) return true;
+        RECT r;
+        if (DwmGetWindowRect(h, 9, out r, 16) != 0 && !GetWindowRect(h, out r)) return true;   // el borde que se ve, sin la sombra
+        if (r.Right - r.Left < 120 || r.Bottom - r.Top < 60) return true;
+        if (r.Left >= x + w || r.Right <= x || r.Top >= y + h0 || r.Bottom <= y) return true;
+        string cls = Cls(h);
+        if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return true;
+        if (Title(h).Length == 0) return true;
+        hit = true; return false;
+      } catch (Exception) { }
+      return true;
+    }, IntPtr.Zero);
+    return hit;
+  }
+
+  // ¿Se está pulsando el ratón en esa zona? Solo el ratón: no se mira ninguna tecla.
+  public static bool Pressed(int x, int y, int w, int h) {
+    bool b = GetAsyncKeyState(1) != 0;
+    if (GetAsyncKeyState(2) != 0) b = true;
+    if (!b) return false;
+    POINT p;
+    return GetCursorPos(out p) && p.X >= x && p.X < x + w && p.Y >= y && p.Y < y + h;
+  }
+
   public static bool Focus(long hv) {
     IntPtr h = new IntPtr(hv);
     if (!IsWindow(h)) return false;
@@ -211,6 +252,9 @@ $on = $false
 $fsOn = $false
 $fsLast = $null
 $fsDue = 0
+$zone = $null
+$unLast = $null
+$unDue = 0
 $self = [uint32]0
 $last = ''
 $due = 0
@@ -225,6 +269,7 @@ while ($true) {
       switch ($p[0]) {
         'list'  { $on = ($arg -eq 'on'); $last = ''; $due = 0 }
         'fs'    { $fsOn = ($arg -eq 'on'); $fsLast = $null; $fsDue = 0 }
+        'under' { if ($arg -match '^(-?\d+) (-?\d+) (\d+) (\d+)$') { $zone = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4]) } else { $zone = $null }; $unLast = $null; $unDue = 0 }
         'self'  { $self = [uint32]$arg }
         'focus' { $null = [BoyaWin]::Focus([long]$arg); $due = 0 }
         'min'   { [BoyaWin]::Minimize([long]$arg); $due = 0 }
@@ -250,6 +295,14 @@ while ($true) {
       }
     } catch { Log "pantalla completa: $_" }
     $fsDue = $sw.ElapsedMilliseconds + 400
+  }
+  if ($zone -and $unLast) { try { if ([BoyaWin]::Pressed($zone[0], $zone[1], $zone[2], $zone[3])) { [Console]::Out.WriteLine('{"type":"press"}') } } catch { Log "raton: $_" } }
+  if ($zone -and $sw.ElapsedMilliseconds -ge $unDue) {
+    try {
+      $u = [BoyaWin]::Under($self, $zone[0], $zone[1], $zone[2], $zone[3])
+      if ($u -ne $unLast) { $unLast = $u; [Console]::Out.WriteLine('{"type":"under","on":' + $(if ($u) { 'true' } else { 'false' }) + '}') }
+    } catch { Log "debajo: $_" }
+    $unDue = $sw.ElapsedMilliseconds + 200
   }
   Start-Sleep -Milliseconds 100
 }

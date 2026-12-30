@@ -186,6 +186,7 @@
     if (c.phoneBattery !== undefined) S.cfg.phoneBattery = c.phoneBattery;
     for (const k of ['expandOn', 'pauseInfo', 'wheelVolume', 'compactInfo', 'clockFmt', 'clockSec']) if (c[k] !== undefined) S.cfg[k] = c[k];
     if (typeof c.hideIdle === 'boolean') island.dataset.hide = c.hideIdle ? 'on' : 'off';
+    if (typeof c.tuck === 'boolean') { S.cfg.tuck = c.tuck; paintTuck(); }
     if (c.compactWidth) island.dataset.cw = c.compactWidth;
     if (c.clockFmt !== undefined || c.clockSec !== undefined) island.dataset.wclock = (S.cfg.clockFmt === '12' || S.cfg.clockSec) ? 'on' : 'off';
     if (c.collapseMs !== undefined) {
@@ -210,7 +211,34 @@
   }
 
   /* ---------- modos ---------- */
-  function setMode(m) { island.dataset.mode = m; syncHooks(); }
+  function setMode(m) {
+    island.dataset.mode = m; syncHooks();
+    if (m === 'compact') { if (S.hover && S.under) S.peek = true; paintTuck(); } else clearTimeout(S.restTimer);
+  }
+  // Con una ventana debajo, la isla cerrada se queda en una pastillita que el ratón atraviesa: así se puede agarrar la ventana.
+  // Dejar el ratón quieto encima la saca (S.peek); al apartarlo se vuelve a encoger.
+  const REST_MS = 600, TUCK_MS = 500;
+  const tucked = () => island.dataset.min === 'on' && island.dataset.mode === 'compact';
+  function paintTuck() {
+    const on = !!(S.cfg.tuck !== false && S.under && !S.peek);
+    if (on === (island.dataset.min === 'on')) { if (on && tucked()) api.setIgnoreMouse(true); return; }
+    island.dataset.min = on ? 'on' : 'off'; clearTimeout(S.restTimer);
+    if (tucked()) { S.hover = false; api.setIgnoreMouse(true); }
+  }
+  function restOver() {
+    clearTimeout(S.restTimer);
+    if (S.pressed) return;
+    S.restTimer = setTimeout(async () => {
+      // Al atravesarla, Windows no avisa de que el ratón se ha ido por arriba: se pregunta dónde está de verdad.
+      const r = island.getBoundingClientRect(), at = api.cursorIn ? await api.cursorIn({ x: r.left, y: r.top, w: r.width, h: r.height }) : true;
+      if (!at || !tucked() || S.pressed) return;
+      S.peek = true; S.hover = true; paintTuck(); api.setIgnoreMouse(false);
+      if (S.cfg.expandOn === 'hover') expand();
+    }, REST_MS);
+  }
+  // Un clic o un arrastre ahí es para la ventana de debajo: no se abre hasta apartar el ratón y volver.
+  if (api.onUnderPress) api.onUnderPress(() => { if (tucked()) { S.pressed = true; clearTimeout(S.restTimer); } });
+  if (api.onUnder) api.onUnder(on => { S.under = !!on; if (!on) S.peek = false; clearTimeout(S.tuckTimer); if (on) paintTuck(); else S.tuckTimer = setTimeout(paintTuck, 300); });
   function setPanel(p, dir) {
     const prev = island.dataset.panel;
     island.dataset.panel = p;
@@ -248,7 +276,10 @@
   }
   function toggle() { island.dataset.mode === 'expanded' ? collapse() : expand(); }
 
+  island.addEventListener('mousemove', e => { if (tucked() && (e.movementX || e.movementY)) restOver(); });
   island.addEventListener('mouseenter', () => {
+    clearTimeout(S.tuckTimer);
+    if (tucked()) { S.pressed = false; restOver(); return; }
     S.hover = true; clearTimeout(S.leaveTimer); api.setIgnoreMouse(false);
     if (S.cfg.expandOn === 'hover' && island.dataset.mode === 'compact') {
       clearTimeout(S.hoverTimer);
@@ -256,7 +287,8 @@
     }
   });
   island.addEventListener('mouseleave', () => {
-    S.hover = false; clearTimeout(S.hoverTimer);
+    S.hover = false; clearTimeout(S.hoverTimer); clearTimeout(S.restTimer);
+    if (S.peek) { clearTimeout(S.tuckTimer); S.tuckTimer = setTimeout(() => { if (!S.hover) { S.peek = false; paintTuck(); } }, TUCK_MS); }
     if (!anyDrag()) api.setIgnoreMouse(true); // durante un arrastre la ventana sigue recibiendo el ratón
     if (island.dataset.mode === 'expanded' && !anyDrag() && !S.typing) {
       armCollapse();
@@ -1358,6 +1390,8 @@
     setList.append(el('div', 'set-note', 'La rueda actúa sobre la isla cerrada. Si la ocultas, vuelve con los avisos o con el atajo.'));
     setList.append(row('Esconder con apps a pantalla completa', sw(ST.hideFullscreen !== false, v => save({ hideFullscreen: v }))));
     setList.append(el('div', 'set-note', 'Con un juego, un vídeo o F11 a pantalla completa, la isla y el dock de esa pantalla se esconden y vuelven solos al salir.'));
+    setList.append(row('Encogerse con una ventana debajo', sw(ST.tuck !== false, v => save({ tuck: v }))));
+    setList.append(el('div', 'set-note', 'La isla se queda en una pastillita que el ratón atraviesa, para poder agarrar la ventana. Deja el ratón quieto encima y vuelve a salir.'));
 
     group('Apps (volumen por aplicación)');
     setList.append(row('Mostrar solo las que suenan', sw(ST.appsOnlyActive === true, v => save({ appsOnlyActive: v }))));

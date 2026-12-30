@@ -78,6 +78,15 @@ function place() {
   win.setBounds({ x: Math.round(cx - w / 2), y: y + top, width: w, height: h });
   win.webContents.setZoomFactor(scale);
 }
+// Sitio de la isla cerrada, en píxeles de verdad: ahí se mira si hay una ventana debajo.
+function islandZone() {
+  try {
+    if (!win || win.isDestroyed()) return '';
+    const b = win.getBounds(), s = readCfg().scale || 1, w = Math.round(320 * s), h = Math.round(42 * s);
+    const r = { x: Math.round(b.x + (b.width - w) / 2), y: b.y, width: w, height: h }, p = process.platform === 'win32' && screen.dipToScreenRect ? screen.dipToScreenRect(null, r) : r;
+    return [p.x, p.y, p.width, p.height].map(Math.round).join(' ');
+  } catch { return ''; }
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -117,7 +126,7 @@ function createWindow() {
     console.error('Proceso de interfaz caido:', d.reason);
     if (++uiCrashes <= 3 && win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 1000);
   });
-  win.webContents.on('did-finish-load', () => { setTimeout(() => { uiCrashes = 0; }, 60000); });
+  win.webContents.on('did-finish-load', () => { send('under', under); setTimeout(() => { uiCrashes = 0; }, 60000); });
   screen.on('display-metrics-changed', () => { if (win) place(); applyDock(); });
   screen.on('display-added', () => applyDock());
   screen.on('display-removed', () => applyDock());
@@ -126,6 +135,7 @@ function createWindow() {
 // ---- dock (una ventana por pantalla, abajo, con las apps fijadas del Lanzador y las ventanas abiertas) ----
 const docks = new Map();            // id de pantalla -> { id, win }
 let pushDock = () => {};            // se define al arrancar (necesita los iconos)
+let under = false;                  // ¿hay una ventana debajo de la isla?
 let dockWatch = null;               // lector de ventanas abiertas
 let hw = null, hwPanel = false, hwGrace = 0, hwGraceT = null, sysFirst = null;     // lector de GPU y temperaturas (solo con el panel «Equipo» abierto o con avisos de temperatura)
 let lastPcBat = null;               // batería del PC (la lee la ventana); sirve para el widget del móvil
@@ -246,7 +256,7 @@ function applyDock() {
   for (const [id, r] of [...docks]) if (!want.has(id)) { docks.delete(id); try { r.win.close(); } catch {} }
   for (const [id, d] of want) { if (!docks.has(id)) createDockFor(d); else placeDock(docks.get(id)); }
   if (!docks.size) { clearInterval(dockTimer); dockTimer = null; }
-  if (dockWatch) dockWatch.setModes({ list: docks.size > 0 && c.dockRunning, fs: c.hideFullscreen });
+  if (dockWatch) dockWatch.setModes({ list: docks.size > 0 && c.dockRunning, fs: c.hideFullscreen, under: c.tuck ? islandZone() : '' });
   pushDock();
   applyFs();
 }
@@ -399,6 +409,7 @@ function settings() {
     dockScreens: c.dockScreens === 'main' ? 'main' : 'all',
     dockOther: c.dockOther === 'all' ? 'all' : 'local',
     hideFullscreen: c.hideFullscreen !== false,
+    tuck: c.tuck !== false,             // encogerse a una pastillita con una ventana debajo
     remoteCfg: c.remoteCfg !== false,
     remoteAct: c.remoteAct !== false,
     acceptFiles: c.acceptFiles !== false,
@@ -502,6 +513,7 @@ function cleanPatch(p) {
   if (['main', 'all'].includes(p.dockScreens)) o.dockScreens = p.dockScreens;
   if (['local', 'all'].includes(p.dockOther)) o.dockOther = p.dockOther;
   if (typeof p.hideFullscreen === 'boolean') o.hideFullscreen = p.hideFullscreen;
+  if (typeof p.tuck === 'boolean') o.tuck = p.tuck;
   if (typeof p.remoteCfg === 'boolean') o.remoteCfg = p.remoteCfg;
   if (typeof p.remoteAct === 'boolean') o.remoteAct = p.remoteAct;
   if (typeof p.acceptFiles === 'boolean') o.acceptFiles = p.acceptFiles;
@@ -632,7 +644,7 @@ const REMOTE_SCHEMA = [
     SG('expandOn', 'Abrir la isla', [['Al hacer clic', 'click'], ['Al pasar el ratón', 'hover']]),
     NM('collapseMs', 'Cerrarse tras', 0, 60000, 500, 1000, ' s'),
     SW('wheelVolume', 'Rueda del ratón = volumen'), SW('hideIdle', 'Ocultar la isla si no suena nada'),
-    SW('hideFullscreen', 'Esconder con apps a pantalla completa'), SW('autostart', 'Iniciar con Windows')] },
+    SW('hideFullscreen', 'Esconder con apps a pantalla completa'), SW('tuck', 'Encogerse con una ventana debajo'), SW('autostart', 'Iniciar con Windows')] },
   { id: 'tabs', t: 'Pestañas visibles', items: [{ k: 'hiddenTabs', t: 'multi', l: 'Pestañas', inv: true, o: TABS_LBL }] },
   { id: 'compact', t: 'Isla compacta', items: [
     SG('compactInfo', 'Texto', [['Título y artista', 'both'], ['Título', 'title'], ['Artista', 'artist']]),
@@ -1258,7 +1270,7 @@ function registerIpcExtras() {
     }
     writeCfg({ ...cur, ...patch });
     applyAutostart(!!readCfg().autostart); applySendTo(settings().sendToMenu);
-    registerShortcuts(); place(); sendConfig(); rebuildMenu(); ntfy.configure(phoneCfg());
+    registerShortcuts(); place(); applyDock(); sendConfig(); rebuildMenu(); ntfy.configure(phoneCfg());
     return { ok: true, settings: settings(), skipped };
   });
 
@@ -1563,6 +1575,12 @@ app.whenReady().then(() => {
     wantIgnore = !!ignore;
     if (win) win.setIgnoreMouseEvents(wantIgnore || ctlGuard, { forward: true });
   });
+  // ¿Está el ratón de verdad sobre esa parte de la isla? (y no lo lleva el móvil, que no puede abrir Boya)
+  ipcHandle('cursor-in', (_e, r) => {
+    if (!win || win.isDestroyed() || ctlGuard || !r || !['x', 'y', 'w', 'h'].every(k => Number.isFinite(r[k]))) return false;
+    const c = screen.getCursorScreenPoint(), b = win.getBounds(), z = win.webContents.getZoomFactor() || 1, x = (c.x - b.x) / z, y = (c.y - b.y) / z;
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  });
   const CMDS = new Set(['vol', 'mute', 'playpause', 'next', 'prev', 'seek', 'device', 'bright', 'wifi', 'bt', 'appson', 'appvol', 'appmute']);
   ipcOn('cmd', (_e, name, arg) => {
     if (typeof name !== 'string' || !CMDS.has(name)) return;
@@ -1650,6 +1668,8 @@ app.whenReady().then(() => {
     }
     if (id !== fsDisp) { fsDisp = id; applyFs(); }
   });
+  dockWatch.on('press', () => { if (under) send('under-press', true); });
+  dockWatch.on('under', on => { if (on !== under) { under = on; send('under', on); } });
   dockWatch.on('wins', list => {
     const main = dockDisplay().id, out = [];
     for (const w of Array.isArray(list) ? list.slice(0, 200) : []) {

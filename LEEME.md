@@ -6,6 +6,13 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.47.0 — la isla se aparta
+- Cuando hay una ventana debajo, la isla cerrada se encoge a una **pastillita con una raya** que el ratón atraviesa: puedes hacer clic en las pestañas o agarrar la ventana por ahí y moverla.
+- **Deja el ratón quieto encima** un momento y la isla vuelve a salir; al apartarlo, se encoge otra vez. Si haces clic o arrastras algo ahí, no se abre.
+- Los avisos y el volumen siguen saliendo como siempre. Si alguien está viendo tu pantalla, la raya es roja.
+- Se quita en *Ajustes → Comportamiento → Encogerse con una ventana debajo*, también desde el móvil.
+- Para esto se mira solo dónde están las ventanas y si se pulsa el ratón en ese sitio; ni teclas ni contenido.
+
 ## 0.46.0 — el móvil como segunda pantalla
 - **Ampliar**: el móvil puede ser otro monitor del PC. Arrastras una ventana hacia ese lado y se queda en el móvil; al salir, vuelve. Se abre desde Boya Móvil 1.27 → *Ver el PC* → *Ampliar*, y se acepta en el PC cada vez.
 - Windows solo acepta un monitor nuevo si se lo da un controlador, así que hay que instalar uno, una sola vez: *Ajustes → Pantalla y control → Segunda pantalla*. Es [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) 26.12.2 (licencia MIT, firmado por SignPath Foundation), que no es de Boya. Se descarga de su página oficial y solo se instala si su huella y su firma son las esperadas. Windows pide permiso de administrador para instalarlo y para quitarlo, no para usarlo.
