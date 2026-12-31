@@ -6,6 +6,10 @@ Isla flotante para Windows 10/11, arriba y centrada en la pantalla. (Antes se ll
 - **Sonido**: volumen maestro y silencio, con barra grande que aparece al cambiar el volumen. Botones para abrir los ajustes de sonido y el mezclador de Windows.
 - **Atajos**: `Ctrl + Alt + T` abre o cierra la isla y `Ctrl + Alt + L` abre el lanzador (los dos se pueden cambiar en **Ajustes**). También puedes hacer clic en la isla. Salir: icono de la bandeja del sistema.
 
+## 0.48.2 — la música, al día en el móvil
+- Al cambiar de canción, de portada o al pausar, Boya avisa al móvil para que sus widgets se pongan al día solos (con Boya Móvil 1.29.1). El aviso no dice qué suena.
+- Arreglo: al pausar en YouTube Music, la canción se quedaba sin título. Ahora sigue saliendo.
+
 ## 0.48.1 — la isla vuelve a salir al dejar el ratón encima
 - Arreglo: con la isla encogida, dejar el ratón quieto encima no la sacaba. Ahora Boya mira ella misma dónde está el ratón (solo cuando anda por la isla) y no depende de que Windows se lo cuente.
 

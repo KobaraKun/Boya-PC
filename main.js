@@ -1351,8 +1351,15 @@ app.whenReady().then(() => {
   if (cfg.autostart === undefined) { cfg.autostart = true; writeCfg(cfg); }
   applyAutostart(cfg.autostart);
 
-  bridge.on('media', m => { lastMedia = m; send('media', m); });
-  bridge.on('thumb', m => { coverRaw = m && typeof m.data === 'string' && m.data.length < 12e6 ? { key: String(m.key || ''), data: m.data } : null; coverJpg = null; send('thumb', m); });
+  // Al cambiar la canción, la portada o la pausa se avisa al móvil para que ponga al día sus widgets. Va sin datos y como mucho una vez por segundo y pico.
+  let mediaSig = '', mediaT = 0;
+  const mediaPush = () => { clearTimeout(mediaT); mediaT = setTimeout(() => { if (settings().remoteAct !== false && link.wantsMedia()) link.send({ c: 'media' }); }, 1200); };
+  bridge.on('media', m => {
+    lastMedia = m; send('media', m);
+    const sig = m && m.has ? `${m.key}|${m.status === 'Playing'}` : '';
+    if (sig !== mediaSig) { mediaSig = sig; mediaPush(); }
+  });
+  bridge.on('thumb', m => { coverRaw = m && typeof m.data === 'string' && m.data.length < 12e6 ? { key: String(m.key || ''), data: m.data } : null; coverJpg = null; send('thumb', m); mediaPush(); });
   bridge.on('audio', m => send('audio', m));
   bridge.on('devices', m => send('devices', m));
   bridge.on('bright', m => send('bright', m));

@@ -397,6 +397,15 @@ function Get-Session {
   return $cur
 }
 
+# Algunas paginas (YouTube Music) borran el titulo al pausar. Si es el mismo reproductor, sigue siendo la misma cancion.
+$script:heldSong = $null
+function Hold-Song($app, $status, $title, $artist, $album) {
+  if (-not $title.Trim() -and -not $artist.Trim() -and $status -ne 'Playing' -and $script:heldSong -and $script:heldSong.app -eq $app) { return $script:heldSong }
+  $song = @{ app = $app; title = $title; artist = $artist; album = $album }
+  if ($title.Trim()) { $script:heldSong = $song }
+  return $song
+}
+
 function Get-Thumb($props) {
   try {
     if (-not $props.Thumbnail) { Log 'sin miniatura'; return $null }
@@ -649,10 +658,11 @@ while ($true) {
         if ($age -gt 0 -and $age -lt 3600) { $pos += $age }
       }
       if ($dur -gt 0 -and $pos -gt $dur) { $pos = $dur }
-      $key = "$($props.Artist)|$($props.Title)"
+      $song = Hold-Song ([string]$s.SourceAppUserModelId) $status ([string]$props.Title) ([string]$props.Artist) ([string]$props.AlbumTitle)
+      $key = "$($song.artist)|$($song.title)"
       if ($key -ne $lastKey) { $lastKey = $key; $thumbSent = $false; $thumbTries = 0; $thumbLook = 0 }
-      Emit @{ type = 'media'; has = $true; key = $key; title = [string]$props.Title; artist = [string]$props.Artist
-              album = [string]$props.AlbumTitle; app = [string]$s.SourceAppUserModelId
+      Emit @{ type = 'media'; has = $true; key = $key; title = $song.title; artist = $song.artist
+              album = $song.album; app = [string]$s.SourceAppUserModelId
               status = $status; pos = [Math]::Round($pos, 2); dur = [Math]::Round($dur, 2) }
       $hadMedia = $true
       if (-not $thumbSent -and $thumbTries -lt 6) {
@@ -667,7 +677,7 @@ while ($true) {
         if ($b64 -and $b64 -cne $lastThumb) { $lastThumb = $b64; Emit @{ type = 'thumb'; key = $key; data = $b64 } }
       }
     } elseif ($hadMedia) {
-      $hadMedia = $false; $lastKey = ''
+      $hadMedia = $false; $lastKey = ''; $script:heldSong = $null
       Emit @{ type = 'media'; has = $false }
     }
   } catch { Log "musica: $_" }

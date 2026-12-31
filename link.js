@@ -101,6 +101,8 @@ class LinkServer extends EventEmitter {
   status() { return { listening: !!(this.server && this.server.listening), port: this.port, error: this.error, lastSeen: this.lastSeen, count: this.count, phone: this.phoneState() }; }
 
   phoneOnline() { return !!this.waiting || (Date.now() - this.phone.lastPoll < ONLINE_MS && this.phone.lastPoll > 0); }
+  /** El móvil tiene widgets puestos y quiere saber cuándo cambia la música. */
+  wantsMedia() { return this.phone.widgets === true && this.phoneOnline(); }
   phoneState() { return { online: this.phoneOnline(), bat: this.phone.bat, chg: this.phone.chg, ring: this.phone.ring }; }
 
   // Cola de órdenes PC → móvil. El móvil las recoge con su petición «poll» (que se queda esperando hasta 25 s).
@@ -110,6 +112,7 @@ class LinkServer extends EventEmitter {
     if (!c || !this.key || !this.phoneOnline()) return false;
     const now = Date.now();
     this.cmds = this.cmds.filter(x => now - x.t < CMD_TTL_MS);
+    if (c.c === 'media') this.cmds = this.cmds.filter(x => x.c.c !== 'media');
     if (this.cmds.length >= MAX_CMDS) return false;
     this.cmds.push({ t: now, c });
     if (this.waiting) this._release(this._take());
@@ -118,6 +121,7 @@ class LinkServer extends EventEmitter {
   _validCmd(cmd) {
     if (!cmd || typeof cmd !== 'object') return null;
     if (cmd.c === 'screen') return { c: 'screen' };
+    if (cmd.c === 'media') return { c: 'media' };   // «ha cambiado la música»: sin decir cuál; el móvil pregunta
     if (cmd.c === 'ring') return { c: 'ring', on: !!cmd.on };
     if (cmd.c === 'dismiss' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) return { c: 'dismiss', nid: cmd.nid };
     if (cmd.c === 'reply' && typeof cmd.nid === 'string' && NID_RE.test(cmd.nid)) {
@@ -275,6 +279,7 @@ class LinkServer extends EventEmitter {
       } else if (msg.type === 'poll') {
         // Se responde ya si hay órdenes; si no, se deja la petición abierta hasta que haya una o pasen 25 s.
         this.phone.lastPoll = now;
+        this.phone.widgets = msg.w === true;
         const now2 = Date.now();
         this.cmds = this.cmds.filter(x => now2 - x.t < CMD_TTL_MS);
         if (this.waiting) this._release([]);
